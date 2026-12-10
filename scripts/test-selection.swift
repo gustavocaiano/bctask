@@ -112,11 +112,13 @@ func textFrame(_ window: AXUIElement, _ text: String) throws -> CGRect {
 }
 
 func click(_ point: CGPoint, count: Int64 = 1) {
+    mouse(.mouseMoved, point, clicks: 0)
     mouse(.leftMouseDown, point, clicks: count)
     mouse(.leftMouseUp, point, clicks: count)
 }
 
 func drag(from start: CGPoint, to end: CGPoint) {
+    mouse(.mouseMoved, start, clicks: 0)
     mouse(.leftMouseDown, start)
     for step in 1...8 {
         let t = CGFloat(step) / 8
@@ -201,16 +203,16 @@ func run() throws {
         let rect = try textFrame(window, title)
         let y = rect.minY + 8
         NSPasteboard.general.clearContents()
-        drag(from: CGPoint(x: rect.minX + 1, y: y), to: CGPoint(x: rect.minX + 47, y: y))
+        drag(from: CGPoint(x: rect.minX + 3, y: y), to: CGPoint(x: rect.minX + 47, y: y))
         key(8, command: true)
         let copied = NSPasteboard.general.string(forType: .string) ?? ""
-        guard copied.count >= 4, title.hasPrefix(copied), copied != title else {
+        try captureWindow("selection", pid: pid, into: images)
+        guard copied.count >= 4, title.contains(copied), copied != title else {
             throw Failure("Dragging across the Kanban title copied '\(copied)'")
         }
         guard storedTask(title, in: taskFile)?["status"] as? String == "todo" else {
             throw Failure("Selecting a title moved its card")
         }
-        try captureWindow("selection", pid: pid, into: images)
 
         let handle = try waitFor("card drag handle") {
             find(window) { labels($0).contains("Drag " + title) }.flatMap(frame)

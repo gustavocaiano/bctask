@@ -453,11 +453,7 @@ struct TaskListRowView: View {
     var body: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(task.title)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(BCTaskTheme.textPrimary)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                TaskTitleView(title: task.title, size: 15, onFocus: onFocus)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 TaskTimingLabel(task: task)
@@ -501,8 +497,9 @@ struct TaskListRowView: View {
         .padding(.vertical, 10)
         .background {
             TaskCardSurface(isFocused: isFocused, isHovering: isHovering)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onFocus)
         }
-        .simultaneousGesture(TapGesture().onEnded { onFocus() })
         .onHover { hovering in
             isHovering = hovering
         }
@@ -729,11 +726,7 @@ private struct KanbanTaskCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .top, spacing: 4) {
-                Text(task.title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .textSelection(.enabled)
-                    .lineLimit(5)
-                    .fixedSize(horizontal: false, vertical: true)
+                TaskTitleView(title: task.title, size: 14, weight: .semibold, lineLimit: 5, onFocus: onFocus)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 dragHandle
             }
@@ -766,8 +759,9 @@ private struct KanbanTaskCardView: View {
         .padding(10)
         .background {
             TaskCardSurface(isFocused: isFocused, isHovering: isHovering)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onFocus)
         }
-        .simultaneousGesture(TapGesture().onEnded { onFocus() })
         .onHover { hovering in
             isHovering = hovering
         }
@@ -901,11 +895,7 @@ private struct ArchiveTaskRowView: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(task.title)
-                    .font(.system(size: 14, weight: .medium))
-                    .textSelection(.enabled)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
+                TaskTitleView(title: task.title, size: 14, lineLimit: 3)
                 if let archivedAt = task.archivedAt {
                     (Text("Archived ") + Text(archivedAt, style: .relative))
                         .font(.system(size: 11))
