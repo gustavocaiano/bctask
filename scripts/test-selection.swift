@@ -1,5 +1,5 @@
-// Native UI smoke test on a disposable GitHub runner. Drive the shipped app
-// through the window server and verify the actual pasteboard, including ranges.
+// Native UI smoke test on a disposable GitHub runner. Drive the Finder install
+// and the shipped app through the window server and check the actual pasteboard.
 import AppKit
 import ApplicationServices
 
@@ -199,8 +199,6 @@ func installUsingFinder(_ app: URL, images: URL) throws -> URL {
         (attr(ax, kAXWindowsAttribute) as? [AXUIElement])?.first { labels($0).contains(title) }
     }
     guard let rect = frame(window) else { throw Failure("Finder did not report the installer bounds") }
-    try captureWindow("installer", pid: finder.processIdentifier, title: title, into: images)
-
     // Drop the left icon on the right icon, as a person following the arrow would.
     let left = CGPoint(x: rect.minX + rect.width * 0.22, y: rect.midY)
     let right = CGPoint(x: rect.minX + rect.width * 0.78, y: rect.midY)
@@ -208,6 +206,10 @@ func installUsingFinder(_ app: URL, images: URL) throws -> URL {
     _ = try waitFor("Finder to install BCTask in Applications", timeout: 30) {
         FileManager.default.isExecutableFile(atPath: installed.appendingPathComponent("Contents/MacOS/BCTask").path) ? true : nil
     }
+    // Finder populates bundle icons after first opening a newly mounted image.
+    // Capture the settled window after the copy and deselect its source icon.
+    click(CGPoint(x: rect.minX + 24, y: rect.maxY - 20))
+    try captureWindow("installer", pid: finder.processIdentifier, title: title, into: images)
     print("Finder copied BCTask.app from the mounted installer to /Applications")
     return installed
 }

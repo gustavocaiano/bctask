@@ -22,7 +22,8 @@ a scrolling ticker in the menu bar.
 Open the **BCTask .dmg** from [GitHub Releases](https://github.com/gustavocaiano/bctask/releases/latest).
 Drag BCTask onto the Applications folder in the installer window, eject the
 disk image and open BCTask from Applications. Quit an older running copy
-before replacing it. The download supports Apple silicon and Intel.
+before replacing it. If you installed it in `~/Applications`, drag the new
+copy into that folder. The download supports Apple silicon and Intel.
 Task data stays in `~/Library/Application Support/BCTask/`.
 
 Right-click the BCTask checkmark in the menu bar and choose **Check for Updates…**.
