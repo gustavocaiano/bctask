@@ -16,8 +16,10 @@ struct TaskTitleView: NSViewRepresentable {
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
         override func mouseDown(with event: NSEvent) {
-            onFocus?()
+            selectionTrace("title down \(event.clickCount), range \(selectedRange())")
             super.mouseDown(with: event)
+            onFocus?()
+            selectionTrace("title up \(event.clickCount), range \(selectedRange()), first \(window?.firstResponder === self)")
         }
     }
 

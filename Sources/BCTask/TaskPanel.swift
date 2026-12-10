@@ -4,6 +4,15 @@ import AppKit
 /// Use the window's normal responder chain so Copy preserves the selected range,
 /// including in a pinned panel that didn't activate the app.
 final class TaskPanel: NSPanel {
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, let root = contentView {
+            let at = root.convert(event.locationInWindow, from: nil)
+            let hit = root.hitTest(at)
+            selectionTrace("mouse \(event.clickCount) hit \(String(describing: hit.map { type(of: $0) })) key \(isKeyWindow)")
+        }
+        super.sendEvent(event)
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .option, .shift, .control])
         guard modifiers == .command else { return super.performKeyEquivalent(with: event) }
@@ -16,7 +25,14 @@ final class TaskPanel: NSPanel {
         case "a": action = #selector(NSResponder.selectAll(_:))
         default: return super.performKeyEquivalent(with: event)
         }
+        selectionTrace("key \(action) responder \(String(describing: firstResponder.map { type(of: $0) })) range \(String(describing: (firstResponder as? NSTextView)?.selectedRange()))")
         return firstResponder?.tryToPerform(action, with: self) == true
             || super.performKeyEquivalent(with: event)
+    }
+}
+
+func selectionTrace(_ message: String) {
+    if ProcessInfo.processInfo.environment["BCTASK_SELECTION_TRACE"] == "1" {
+        FileHandle.standardError.write(Data(("UI trace " + message + "\n").utf8))
     }
 }

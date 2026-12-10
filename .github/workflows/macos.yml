@@ -46,6 +46,7 @@ jobs:
         with:
           name: BCTask
           path: .build/dist/*.zip
+          include-hidden-files: true
           compression-level: 0
           if-no-files-found: error
           retention-days: 3

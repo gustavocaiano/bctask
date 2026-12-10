@@ -187,7 +187,7 @@ struct ContentView: View {
     private func focusTask(_ id: UUID) {
         guard model.activeTasks.contains(where: { $0.id == id }) else { return }
         focusedTaskID = id
-        setEntryFocus(false)
+        if entryIsFocused { setEntryFocus(false) }
     }
 
     private func handleCommand(_ command: TaskSurfaceCommand) {

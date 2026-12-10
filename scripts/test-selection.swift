@@ -112,7 +112,6 @@ func textFrame(_ window: AXUIElement, _ text: String) throws -> CGRect {
 }
 
 func click(_ point: CGPoint, count: Int64 = 1) {
-    mouse(.mouseMoved, point, clicks: 0)
     mouse(.leftMouseDown, point, clicks: count)
     mouse(.leftMouseUp, point, clicks: count)
 }
@@ -131,6 +130,7 @@ func copyWord(_ text: String, in window: AXUIElement) throws {
     let rect = try textFrame(window, text)
     let point = CGPoint(x: rect.minX + 10, y: rect.minY + 8)
     NSPasteboard.general.clearContents()
+    mouse(.mouseMoved, point, clicks: 0)
     click(point)
     click(point, count: 2)
     key(8, command: true)
@@ -180,6 +180,7 @@ func run() throws {
     let taskFile = try seedTasks()
     let proc = Process()
     proc.executableURL = app.appendingPathComponent("Contents/MacOS/BCTask")
+    proc.environment = ProcessInfo.processInfo.environment.merging(["BCTASK_SELECTION_TRACE": "1"]) { _, new in new }
     try proc.run()
     defer { if proc.isRunning { proc.terminate() } }
     let pid = proc.processIdentifier
@@ -190,16 +191,27 @@ func run() throws {
     let window = try waitFor("main window") { (attr(ax, kAXWindowsAttribute) as? [AXUIElement])?.first }
     let title = "Review onboarding copy"
     let note = "Confirm the empty state with Ana."
-    do {
-        _ = try textFrame(window, title)
-        try captureWindow("list", pid: pid, into: images)
-        try copyWord(title, in: window)
-        try copyWord(note, in: window)
-        try switchTo("Kanban", in: window)
-        try captureWindow("kanban", pid: pid, into: images)
-        try copyWord(title, in: window)
-        try copyWord(note, in: window)
+    var failures: [String] = []
+    func check(_ name: String, _ operation: () throws -> Void) {
+        do {
+            try operation()
+            print("Passed " + name)
+        } catch {
+            failures.append(name + " — " + error.localizedDescription)
+            print("Failed " + failures.last!)
+        }
+    }
 
+    _ = try textFrame(window, title)
+    try captureWindow("list", pid: pid, into: images)
+    check("list title") { try copyWord(title, in: window) }
+    check("list notes") { try copyWord(note, in: window) }
+    try switchTo("Kanban", in: window)
+    try captureWindow("kanban", pid: pid, into: images)
+    check("Kanban title") { try copyWord(title, in: window) }
+    check("Kanban notes") { try copyWord(note, in: window) }
+    var selectedText: String?
+    check("Kanban drag selection") {
         let rect = try textFrame(window, title)
         let y = rect.minY + 8
         NSPasteboard.general.clearContents()
@@ -213,54 +225,66 @@ func run() throws {
         guard storedTask(title, in: taskFile)?["status"] as? String == "todo" else {
             throw Failure("Selecting a title moved its card")
         }
+        selectedText = copied
+        print("Kanban drag copied '\(copied)'")
+    }
 
+    check("Kanban card move") {
         let handle = try waitFor("card drag handle") {
             find(window) { labels($0).contains("Drag " + title) }.flatMap(frame)
         }
         let target = try waitFor("Doing column") {
             find(window) { labels($0).contains { $0.hasPrefix("Doing, ") } }.flatMap(frame)
         }
-        drag(from: CGPoint(x: handle.midX, y: handle.midY),
-             to: CGPoint(x: target.midX, y: min(target.maxY - 18, (frame(window)?.maxY ?? target.maxY) - 36)))
+        let end = CGPoint(x: target.midX, y: min(target.maxY - 18, (frame(window)?.maxY ?? target.maxY) - 36))
+        print("Card drag from", handle, "to", end, "in", target)
+        drag(from: CGPoint(x: handle.midX, y: handle.midY), to: end)
         _ = try waitFor("card move to Doing") {
             storedTask(title, in: taskFile)?["status"] as? String == "doing" ? true : nil
         }
-        print("Moving the Kanban handle changed the persisted status to Doing")
-        // A system drag can own a separate drag pasteboard. Use the exact
-        // text observed above as the fixture for the entry's paste command.
+    }
+    check("paste into new task") {
+        let copied = selectedText ?? "Paste check"
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(copied, forType: .string)
-        key(45, command: true) // Command-N
-        key(9, command: true)  // Command-V
-        key(36)                // Return
+        key(45, command: true)
+        key(9, command: true)
+        key(36)
         _ = try waitFor("pasted task in the store") { storedTask(copied, in: taskFile) }
-        print("Kanban drag copied '\(copied)' and pasted it into a new task")
-
-        try switchTo("Archive", in: window)
-        try captureWindow("archive", pid: pid, into: images)
-        try copyWord("Archive project notes", in: window)
-        try copyWord("Keep the handover for reference.", in: window)
-
+    }
+    try switchTo("Archive", in: window)
+    try captureWindow("archive", pid: pid, into: images)
+    check("archive title") { try copyWord("Archive project notes", in: window) }
+    check("archive notes") { try copyWord("Keep the handover for reference.", in: window) }
+    check("pinned card") {
+        let pinned = "Polish the menu bar"
         guard let extras = attr(ax, kAXExtrasMenuBarAttribute) else { throw Failure("Missing menu bar tickers") }
         let ticker = try waitFor("pinned task ticker") {
-            find(extras as! AXUIElement) { labels($0).contains("Polish the menu bar") }
+            find(extras as! AXUIElement) { labels($0).contains(pinned) }
         }
         let press = AXUIElementPerformAction(ticker, kAXPressAction as CFString)
+        print("Ticker AX press", press.rawValue)
         if press != .success, let rect = frame(ticker) {
             click(CGPoint(x: rect.midX, y: rect.midY))
         }
         let card = try waitFor("pinned card") {
             (attr(ax, kAXWindowsAttribute) as? [AXUIElement])?.first { candidate in
-                find(candidate) { attr($0, kAXRoleAttribute) as? String == "AXHeading" && labels($0).contains("Polish the menu bar") } != nil
-                    || labels(candidate).contains("Polish the menu bar")
+                labels(candidate).contains(pinned) || find(candidate) {
+                    labels($0).contains(pinned) && ["AXTextArea", "AXHeading", "AXStaticText"].contains(attr($0, kAXRoleAttribute) as? String ?? "")
+                } != nil
             }
         }
-        try copyWord("Polish the menu bar", in: card)
-        print("Verified list, Kanban, archive and pinned text")
-    } catch {
+        try copyWord(pinned, in: card)
+        try copyWord("Check keyboard navigation and contrast.", in: card)
+    }
+    if !failures.isEmpty {
         for item in attr(ax, kAXWindowsAttribute) as? [AXUIElement] ?? [] { dumpTree(item) }
         if let extras = attr(ax, kAXExtrasMenuBarAttribute) { dumpTree(extras as! AXUIElement) }
-        throw error
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        for w in windows ?? [] where w[kCGWindowOwnerPID as String] as? Int32 == pid {
+            print("Visible window", w[kCGWindowName as String] ?? "", w[kCGWindowBounds as String] ?? "", w[kCGWindowLayer as String] ?? "")
+        }
+        throw Failure(failures.joined(separator: "\n"))
     }
 }
 
