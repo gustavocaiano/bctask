@@ -501,9 +501,8 @@ struct TaskListRowView: View {
         .padding(.vertical, 10)
         .background {
             TaskCardSurface(isFocused: isFocused, isHovering: isHovering)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onFocus)
         }
+        .simultaneousGesture(TapGesture().onEnded { onFocus() })
         .onHover { hovering in
             isHovering = hovering
         }
@@ -757,17 +756,15 @@ private struct KanbanTaskCardView: View {
                                availableTargets: availableTargets, onSelect: onStatus)
                 Spacer(minLength: 0)
                 dragHandle
-                TaskNoteButton(hasNotes: TaskNotes.hasContent(task.notes),
-                               isEditing: isNotesEditing, action: onToggleNotes)
-                TaskActionsMenu(task: task, onTogglePin: { onPin(!task.isPinned) }, onDelete: onDelete)
+                TaskActionsMenu(task: task, isNotesEditing: isNotesEditing, onToggleNotes: onToggleNotes,
+                                onTogglePin: { onPin(!task.isPinned) }, onDelete: onDelete)
             }
         }
         .padding(10)
         .background {
             TaskCardSurface(isFocused: isFocused, isHovering: isHovering)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onFocus)
         }
+        .simultaneousGesture(TapGesture().onEnded { onFocus() })
         .onHover { hovering in
             isHovering = hovering
         }
@@ -788,7 +785,6 @@ private struct KanbanTaskCardView: View {
             .help("Drag task to another column")
             .accessibilityLabel("Drag \(task.title)")
             .onDrag {
-                selectionTrace("handle began")
                 onDragBegan()
                 return KanbanTaskDragPayload(taskID: task.id).itemProvider()
             } preview: {
@@ -832,7 +828,7 @@ private struct KanbanColumnDropDelegate: DropDelegate {
     let allTasks: [TaskItem]
     let draggedTaskID: UUID?
     @Binding var isTargeted: Bool
-    let onMove: (KanbanStatusMove) -> Bool
+    let onMove: @MainActor @Sendable (KanbanStatusMove) -> Bool
     let onFinish: () -> Void
 
     private var currentStatuses: [UUID: TaskStatus] {
@@ -844,7 +840,6 @@ private struct KanbanColumnDropDelegate: DropDelegate {
     }
 
     private func canAccept(_ info: DropInfo) -> Bool {
-        selectionTrace("drop targeted \(info.hasItemsConforming(to: [KanbanTaskDragPayload.typeIdentifier])) internal \(draggedTaskID != nil) in \(targetStatus)")
         guard info.hasItemsConforming(to: [KanbanTaskDragPayload.typeIdentifier]),
               let draggedTaskID,
               let sourceStatus = currentStatuses[draggedTaskID]
@@ -865,7 +860,9 @@ private struct KanbanColumnDropDelegate: DropDelegate {
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: canAccept(info) ? .move : .cancel)
+        // The drag transfers an identifier. The destination updates the
+        // existing task's status once the provider delivers that identifier.
+        DropProposal(operation: canAccept(info) ? .copy : .cancel)
     }
 
     func performDrop(info: DropInfo) -> Bool {
@@ -874,19 +871,17 @@ private struct KanbanColumnDropDelegate: DropDelegate {
             onFinish()
         }
 
-        selectionTrace("drop completed with payload \(provider(from: info)?.suggestedName != nil)")
-        guard canAccept(info),
-              let provider = provider(from: info),
-              let encodedPayload = provider.suggestedName,
-              let move = KanbanDropResolver.resolve(
-                encodedPayload: encodedPayload,
-                currentStatuses: currentStatuses,
-                targetStatus: targetStatus
-              ),
-              move.taskID == draggedTaskID
-        else { return false }
-
-        return onMove(move)
+        guard canAccept(info), let provider = provider(from: info), let draggedTaskID else { return false }
+        let statuses = currentStatuses
+        let target = targetStatus
+        let apply = onMove
+        provider.loadDataRepresentation(forTypeIdentifier: KanbanTaskDragPayload.typeIdentifier) { data, _ in
+            guard let data, let encoded = String(data: data, encoding: .utf8),
+                  let move = KanbanDropResolver.resolve(encodedPayload: encoded, currentStatuses: statuses, targetStatus: target),
+                  move.taskID == draggedTaskID else { return }
+            Task { @MainActor in _ = apply(move) }
+        }
+        return true
     }
 }
 
@@ -1011,6 +1006,8 @@ struct TaskPinButton: View {
 
 struct TaskActionsMenu: View {
     let task: TaskItem
+    var isNotesEditing = false
+    var onToggleNotes: (() -> Void)? = nil
     var onTogglePin: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
 
@@ -1019,6 +1016,10 @@ struct TaskActionsMenu: View {
             Button("Copy title") { copy(task.title) }
             if TaskNotes.hasContent(task.notes) {
                 Button("Copy note") { copy(task.notes) }
+            }
+            if let onToggleNotes {
+                Button(isNotesEditing ? "Save note" : (TaskNotes.hasContent(task.notes) ? "Edit note" : "Add note"),
+                       action: onToggleNotes)
             }
             if let onTogglePin {
                 Button(action: onTogglePin) {

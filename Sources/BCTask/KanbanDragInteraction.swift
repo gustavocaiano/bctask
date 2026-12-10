@@ -27,7 +27,6 @@ struct KanbanTaskDragPayload: Equatable, Sendable {
     func itemProvider() -> NSItemProvider {
         let encoded = encoded
         let provider = NSItemProvider()
-        provider.suggestedName = encoded
         provider.registerDataRepresentation(
             forTypeIdentifier: Self.typeIdentifier,
             visibility: .ownProcess

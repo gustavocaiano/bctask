@@ -79,7 +79,7 @@ func seedTasks() throws -> URL {
     let now = Date().timeIntervalSince1970
     var tasks: [[String: Any]] = []
     for (index, item) in [
-        ("Review onboarding copy", "Confirm the empty state with Ana.", "todo"),
+        ("Review onboarding copy for launch", "Confirm the empty state with Ana.", "todo"),
         ("Polish the menu bar", "Check keyboard navigation and contrast.", "doing"),
         ("Share the release notes", "The draft is ready for review.", "done"),
         ("Archive project notes", "Keep the handover for reference.", "done")
@@ -191,7 +191,6 @@ func run() throws {
     let taskFile = try seedTasks()
     let proc = Process()
     proc.executableURL = app.appendingPathComponent("Contents/MacOS/BCTask")
-    proc.environment = ProcessInfo.processInfo.environment.merging(["BCTASK_SELECTION_TRACE": "1"]) { _, new in new }
     try proc.run()
     defer { if proc.isRunning { proc.terminate() } }
     let pid = proc.processIdentifier
@@ -200,7 +199,7 @@ func run() throws {
     print("Reduce Transparency:", NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
           "Increase Contrast:", NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
     let window = try waitFor("main window") { (attr(ax, kAXWindowsAttribute) as? [AXUIElement])?.first }
-    let title = "Review onboarding copy"
+    let title = "Review onboarding copy for launch"
     let note = "Confirm the empty state with Ana."
     var failures: [String] = []
     func check(_ name: String, _ operation: () throws -> Void) {
@@ -268,7 +267,8 @@ func run() throws {
         }
         key(9, command: true)
         key(36)
-        _ = try waitFor("pasted task in the store") { storedTask(copied, in: taskFile) }
+        let savedTitle = copied.trimmingCharacters(in: .whitespacesAndNewlines)
+        _ = try waitFor("pasted task in the store") { storedTask(savedTitle, in: taskFile) }
     }
     try switchTo("Archive", in: window)
     try captureWindow("archive", pid: pid, into: images)

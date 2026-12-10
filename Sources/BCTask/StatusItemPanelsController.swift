@@ -207,7 +207,7 @@ final class StatusItemPanelsController: NSObject, NSWindowDelegate, NSMenuDelega
     }
 
     /// Left-click toggles the retained main panel; right-click (or
-    /// Control-click) opens Show/Hide + Quit.
+    /// Control-click) opens the status menu.
     @objc private func statusItemClicked(_ sender: NSStatusBarButton) {
         if let event = NSApp.currentEvent,
            event.type == .rightMouseUp

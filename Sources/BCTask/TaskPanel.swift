@@ -6,17 +6,11 @@ import AppKit
 final class TaskPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 
+    // A ticker may show a floating card while another app is active. Only
+    // an explicit click inside the card gives its controls keyboard focus.
     override func sendEvent(_ event: NSEvent) {
         if event.type == .leftMouseDown, styleMask.contains(.nonactivatingPanel), !isKeyWindow {
             makeKey()
-        }
-        if event.type == .leftMouseDown, let root = contentView {
-            let at = root.convert(event.locationInWindow, from: nil)
-            let hit = root.hitTest(at)
-            selectionTrace("mouse \(event.clickCount) hit \(String(describing: hit.map { type(of: $0) })) key \(isKeyWindow)")
-        }
-        if [.leftMouseDragged, .leftMouseUp, .leftMouseDown].contains(event.type) {
-            selectionTrace("event \(event.type.rawValue) at \(event.locationInWindow) pointer \(NSEvent.mouseLocation) pressed \(NSEvent.pressedMouseButtons)")
         }
         super.sendEvent(event)
     }
@@ -33,16 +27,7 @@ final class TaskPanel: NSPanel {
         case "a": action = #selector(NSResponder.selectAll(_:))
         default: return super.performKeyEquivalent(with: event)
         }
-        selectionTrace("key \(action) responder \(String(describing: firstResponder.map { type(of: $0) })) range \(String(describing: (firstResponder as? NSTextView)?.selectedRange()))")
-        let handled = firstResponder?.tryToPerform(action, with: self) == true
+        return firstResponder?.tryToPerform(action, with: self) == true
             || super.performKeyEquivalent(with: event)
-        selectionTrace("handled \(handled) pasteboard length \(String(describing: NSPasteboard.general.string(forType: .string)?.count))")
-        return handled
-    }
-}
-
-func selectionTrace(_ message: String) {
-    if ProcessInfo.processInfo.environment["BCTASK_SELECTION_TRACE"] == "1" {
-        FileHandle.standardError.write(Data(("UI trace " + message + "\n").utf8))
     }
 }

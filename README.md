@@ -131,7 +131,8 @@ release key.
   automatically and its ticker appears; moving it to Todo or Done unpins it,
   and its ticker (with any open card) goes away. Manual pin/unpin (button or
   `Command-P`) still works and lasts until the task's next status change.
-- In Kanban, drag the three-line handle onto any part of another Todo, Doing, or Done column
+- In Kanban, the ellipsis menu also contains note editing and pinning.
+  Drag the three-line handle onto any part of another Todo, Doing, or Done column
   to change its status. Empty columns and the whitespace below cards are drop
   targets. Dragging never manually reorders cards within a column; the existing
   most-recently-updated ordering remains authoritative. The status menu also
