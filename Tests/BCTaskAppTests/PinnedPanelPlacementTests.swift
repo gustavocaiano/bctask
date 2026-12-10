@@ -24,7 +24,8 @@ struct PinnedPanelPlacementTests {
 
         let origin = StatusItemPanelsController.pinnedCardOrigin(below: ticker, panelSize: panelSize, visibleFrame: primary)
 
-        #expect(origin.x == 1_440 - 320)
+        let rightmostOrigin = primary.maxX - panelSize.width
+        #expect(origin.x == rightmostOrigin)
         #expect(primary.contains(NSRect(origin: origin, size: panelSize)))
     }
 
