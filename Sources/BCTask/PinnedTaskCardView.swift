@@ -135,7 +135,6 @@ struct PinnedTaskCardView: View {
                 TaskStatusControl(
                     task: task,
                     availableTargets: model.availableTargets(for: task),
-                    compact: false,
                     onSelect: { target in
                         // Todo/Done moves drop the pin, and store
                         // reconciliation then tears this panel down: commit

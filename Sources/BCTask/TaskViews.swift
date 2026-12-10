@@ -36,7 +36,7 @@ struct TaskListView: View {
                                     .id(task.id)
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 20)
                         .padding(.vertical, 2)
                     }
                     .onChange(of: focusedTaskID) { taskID in
@@ -230,7 +230,7 @@ struct TaskKanbanView: View {
                             column(for: status, in: geometry)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 20)
                     .padding(.vertical, 2)
                 }
                 .onChange(of: focusedTaskID) { taskID in
@@ -403,28 +403,7 @@ struct ArchiveTaskView: View {
     let onDelete: (TaskItem) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Archive")
-                        .font(.system(size: 17, weight: .semibold))
-                    Text("Restore anything you still need.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(BCTaskTheme.textSecondary)
-                }
-                Spacer()
-                Text("\(tasks.count)")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(BCTaskTheme.textSecondary)
-                    .monospacedDigit()
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(BCTaskTheme.surfaceRaised, in: Capsule())
-                    .accessibilityLabel("\(tasks.count) archived tasks")
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 15)
-
+        Group {
             if tasks.isEmpty {
                 EmptyTaskStateView(
                     symbol: "archivebox",
@@ -446,7 +425,7 @@ struct ArchiveTaskView: View {
                             )
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 20)
                     .padding(.bottom, 14)
                 }
             }
@@ -986,7 +965,6 @@ private struct ArchiveTaskRowView: View {
 struct TaskStatusControl: View {
     let task: TaskItem
     let availableTargets: [TaskStatus]
-    let compact: Bool
     let onSelect: (TaskStatus) -> Void
 
     var body: some View {
@@ -1021,17 +999,10 @@ struct TaskStatusControl: View {
     }
 
     private func statusLabel(_ status: TaskStatus, selected: Bool) -> some View {
-        Group {
-            if compact {
-                Image(systemName: selected ? status.selectedSymbolName : status.symbolName)
-                    .font(.system(size: 13, weight: .semibold))
-            } else {
-                Label(status.displayName, systemImage: selected ? status.selectedSymbolName : status.symbolName)
-                    .font(.system(size: 10, weight: .semibold))
-            }
-        }
+        Label(status.displayName, systemImage: selected ? status.selectedSymbolName : status.symbolName)
+            .font(.system(size: 11, weight: .semibold))
         .foregroundStyle(selected ? BCTaskTheme.statusColor(status) : BCTaskTheme.textSecondary)
-        .frame(minWidth: compact ? 40 : 55, minHeight: 40)
+        .frame(minWidth: 55, minHeight: 40)
         .background {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(selected ? BCTaskTheme.statusColor(status).opacity(0.12) : .clear)

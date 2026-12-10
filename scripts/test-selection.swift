@@ -91,6 +91,67 @@ func seedTasks() throws {
     try data.write(to: store.appendingPathComponent("tasks.json"), options: .withoutOverwriting)
 }
 
+func textFrame(_ window: AXUIElement, _ text: String) throws -> CGRect {
+    try waitFor(text) {
+        find(window) { element in
+            let role = attr(element, kAXRoleAttribute) as? String ?? ""
+            let names = labels(element)
+            return ["AXStaticText", "AXTextField", "AXTextArea"].contains(role)
+                && (names.contains(text) || names.contains("Notes: " + text))
+        }.flatMap(frame)
+    }
+}
+
+func click(_ point: CGPoint, count: Int64 = 1) {
+    mouse(.leftMouseDown, point, clicks: count)
+    mouse(.leftMouseUp, point, clicks: count)
+}
+
+func drag(from start: CGPoint, to end: CGPoint) {
+    mouse(.leftMouseDown, start)
+    for step in 1...8 {
+        let t = CGFloat(step) / 8
+        mouse(.leftMouseDragged, CGPoint(x: start.x + t * (end.x - start.x), y: start.y + t * (end.y - start.y)))
+    }
+    mouse(.leftMouseUp, end)
+}
+
+func copyWord(_ text: String, in window: AXUIElement) throws {
+    let rect = try textFrame(window, text)
+    let point = CGPoint(x: rect.minX + 10, y: rect.minY + 8)
+    NSPasteboard.general.clearContents()
+    click(point)
+    click(point, count: 2)
+    key(8, command: true)
+    let expected = String(text.prefix(while: { !$0.isWhitespace }))
+    let copied = NSPasteboard.general.string(forType: .string)
+    guard copied == expected else { throw Failure("Expected '\(expected)', copied \(String(describing: copied))") }
+    print("Copied selected word '\(expected)'")
+}
+
+func switchTo(_ label: String, in window: AXUIElement) throws {
+    let button = try waitFor(label) {
+        find(window) { attr($0, kAXRoleAttribute) as? String == "AXRadioButton" && labels($0).contains(label) }
+    }
+    guard AXUIElementPerformAction(button, kAXPressAction as CFString) == .success else {
+        throw Failure("Could not switch to \(label)")
+    }
+    Thread.sleep(forTimeInterval: 0.3)
+}
+
+func captureWindow(_ name: String, pid: pid_t, into images: URL) throws {
+    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+    guard let id = windows?.first(where: {
+        ($0[kCGWindowOwnerPID as String] as? Int32) == pid && ($0[kCGWindowLayer as String] as? Int) == 0
+    })?[kCGWindowNumber as String] as? UInt32 else { throw Failure("No app window to capture") }
+    let capture = Process()
+    capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+    capture.arguments = ["-x", "-o", "-l", String(id), images.appendingPathComponent(name + ".png").path]
+    try capture.run()
+    capture.waitUntilExit()
+    guard capture.terminationStatus == 0 else { throw Failure("Failed to capture \(name)") }
+}
+
 func run() throws {
     guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true", CommandLine.arguments.count == 3 else {
         throw Failure("This test uses the clipboard and mouse of a disposable GitHub runner.")
@@ -108,37 +169,51 @@ func run() throws {
     print("AX trusted: \(AXIsProcessTrusted()); posting events: \(CGPreflightPostEventAccess())")
     let window = try waitFor("main window") { (attr(ax, kAXWindowsAttribute) as? [AXUIElement])?.first }
     let title = "Review onboarding copy"
-    let pasteboard = NSPasteboard.general
-    Thread.sleep(forTimeInterval: 0.6)
-    dumpTree(window)
-    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-    if let id = windows?.first(where: {
-        ($0[kCGWindowOwnerPID as String] as? Int32) == pid && ($0[kCGWindowLayer as String] as? Int) == 0
-    })?[kCGWindowNumber as String] as? UInt32 {
-        let capture = Process()
-        capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        capture.arguments = ["-x", "-o", "-l", String(id), images.appendingPathComponent("list.png").path]
-        try capture.run()
-        capture.waitUntilExit()
+    let note = "Confirm the empty state with Ana."
+    do {
+        _ = try textFrame(window, title)
+        try captureWindow("list", pid: pid, into: images)
+        try copyWord(title, in: window)
+        try copyWord(note, in: window)
+        try switchTo("Kanban", in: window)
+        try captureWindow("kanban", pid: pid, into: images)
+        try copyWord(title, in: window)
+        try copyWord(note, in: window)
+
+        let rect = try textFrame(window, title)
+        let y = rect.minY + 8
+        NSPasteboard.general.clearContents()
+        drag(from: CGPoint(x: rect.minX + 1, y: y), to: CGPoint(x: rect.minX + 47, y: y))
+        key(8, command: true)
+        let copied = NSPasteboard.general.string(forType: .string) ?? ""
+        guard copied.count >= 4, title.hasPrefix(copied), copied != title else {
+            throw Failure("Dragging across the Kanban title copied '\(copied)'")
+        }
+        try captureWindow("selection", pid: pid, into: images)
+        key(45, command: true) // Command-N
+        key(9, command: true)  // Command-V
+        key(36)                // Return
+        _ = try textFrame(window, copied)
+        print("Kanban drag copied '\(copied)' and pasted it into a new task")
+
+        try switchTo("Archive", in: window)
+        try copyWord("Archive project notes", in: window)
+        try copyWord("Keep the handover for reference.", in: window)
+
+        guard let extras = attr(ax, kAXExtrasMenuBarAttribute) else { throw Failure("Missing menu bar tickers") }
+        let ticker = try waitFor("pinned task ticker") {
+            find(extras as! AXUIElement) { labels($0).contains("Polish the menu bar") }.flatMap(frame)
+        }
+        click(CGPoint(x: ticker.midX, y: ticker.midY))
+        let card = try waitFor("pinned card") {
+            (attr(ax, kAXWindowsAttribute) as? [AXUIElement])?.first { labels($0).contains("Polish the menu bar") }
+        }
+        try copyWord("Polish the menu bar", in: card)
+        print("Verified list, Kanban, archive and pinned text")
+    } catch {
+        dumpTree(window)
+        throw error
     }
-    let titleFrame = try waitFor("fixture title") {
-        find(window) { element in
-            let role = attr(element, kAXRoleAttribute) as? String
-            return ["AXStaticText", "AXTextField", "AXTextArea"].contains(role ?? "")
-                && labels(element).contains(title)
-        }.flatMap(frame)
-    }
-    // Double-click the first word of the title. A full-title copy also fails.
-    let point = CGPoint(x: titleFrame.minX + 12, y: titleFrame.midY)
-    pasteboard.clearContents()
-    mouse(.leftMouseDown, point)
-    mouse(.leftMouseUp, point)
-    mouse(.leftMouseDown, point, clicks: 2)
-    mouse(.leftMouseUp, point, clicks: 2)
-    key(8, command: true)
-    let copied = pasteboard.string(forType: .string)
-    guard copied == "Review" else { throw Failure("Expected selected word 'Review', copied \(String(describing: copied))") }
-    print("List title: copied the selected word through Command-C")
 }
 
 do { try run() } catch {

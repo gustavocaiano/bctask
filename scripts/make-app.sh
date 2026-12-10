@@ -44,7 +44,7 @@ if [ "${BCTASK_UNIVERSAL:-0}" = 1 ]; then
     swift build -c "$config" --arch "$other_arch" --product BCTask
     other_bin="$(swift build -c "$config" --arch "$other_arch" --show-bin-path)"
     lipo -create "$bin_path/BCTask" "$other_bin/BCTask" -output "$macho_path"
-    lipo -verify_arch arm64 x86_64 "$macho_path"
+    lipo "$macho_path" -verify_arch arm64 x86_64
 else
     cp "$bin_path/BCTask" "$macho_path"
 fi
