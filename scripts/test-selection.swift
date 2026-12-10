@@ -125,7 +125,14 @@ func copyWord(_ text: String, in window: AXUIElement) throws {
     key(8, command: true)
     let expected = String(text.prefix(while: { !$0.isWhitespace }))
     let copied = NSPasteboard.general.string(forType: .string)
-    guard copied == expected else { throw Failure("Expected '\(expected)', copied \(String(describing: copied))") }
+    guard copied == expected else {
+        let focused = attr(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute)
+        if let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() {
+            let target = focused as! AXUIElement
+            print("Focused labels:", labels(target), "selected:", attr(target, kAXSelectedTextAttribute) as? String ?? "")
+        }
+        throw Failure("Expected '\(expected)', copied \(String(describing: copied))")
+    }
     print("Copied selected word '\(expected)'")
 }
 
@@ -167,6 +174,8 @@ func run() throws {
     let pid = proc.processIdentifier
     let ax = AXUIElementCreateApplication(pid)
     print("AX trusted: \(AXIsProcessTrusted()); posting events: \(CGPreflightPostEventAccess())")
+    print("Reduce Transparency:", NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
+          "Increase Contrast:", NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
     let window = try waitFor("main window") { (attr(ax, kAXWindowsAttribute) as? [AXUIElement])?.first }
     let title = "Review onboarding copy"
     let note = "Confirm the empty state with Ana."
@@ -197,6 +206,7 @@ func run() throws {
         print("Kanban drag copied '\(copied)' and pasted it into a new task")
 
         try switchTo("Archive", in: window)
+        try captureWindow("archive", pid: pid, into: images)
         try copyWord("Archive project notes", in: window)
         try copyWord("Keep the handover for reference.", in: window)
 

@@ -61,12 +61,12 @@ struct BCTaskBackground: View {
                 BCTaskTheme.canvas
             } else {
                 WindowBackdrop()
-                LinearGradient(
-                    colors: [.cyan.opacity(0.19), .clear, .indigo.opacity(0.16)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
             }
+            LinearGradient(
+                colors: [.teal.opacity(0.32), .blue.opacity(0.09), .indigo.opacity(0.24)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -144,7 +144,7 @@ struct TaskCardSurface: View {
                 shape.fill(isFocused ? BCTaskTheme.accent.opacity(0.09) : .clear)
             }
             .overlay {
-                shape.strokeBorder(isFocused ? BCTaskTheme.accent : BCTaskTheme.hairline,
+                shape.strokeBorder(isFocused ? BCTaskTheme.accent.opacity(0.68) : BCTaskTheme.hairline,
                                    lineWidth: isFocused ? 1.5 : 1)
             }
             .shadow(color: .black.opacity(isHovering ? 0.11 : 0.045), radius: isHovering ? 5 : 2, y: 1)
@@ -226,19 +226,13 @@ struct BCTaskIconButtonStyle: ButtonStyle {
             .frame(width: 40, height: 40)
             .background {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(
-                        configuration.isPressed
-                            ? BCTaskTheme.surfaceHover
-                            : (isActive ? BCTaskTheme.accent.opacity(0.11) : .clear)
-                    )
+                    .fill(configuration.isPressed ? BCTaskTheme.surfaceHover : .clear)
             }
             .overlay {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .stroke(
-                        isFocused
-                            ? BCTaskTheme.accent
-                            : (isActive ? BCTaskTheme.accent.opacity(0.20) : .clear),
-                        lineWidth: isFocused ? 2 : 1
+                        isFocused ? BCTaskTheme.accent : .clear,
+                        lineWidth: 2
                     )
             }
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))

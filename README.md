@@ -141,7 +141,7 @@ release key.
   default browser when clicked. Click the note button (the note icon beside
   the status controls in a row or card) to open the editor; click **Done** or
   press `Escape` to save and close. Notes show as a clipped preview in the
-  list (3 lines), on Kanban cards (2 lines), in archive rows (1 line), and
+  list (3 lines), on Kanban cards (2 lines), in archive rows (2 lines), and
   scrollable in the pinned task's card — always with working links.
 - Notes commit only when the editor closes — typing never saves
   per keystroke, and closing an unchanged editor writes nothing, so the

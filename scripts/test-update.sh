@@ -54,7 +54,9 @@ ditto -c -k --sequesterRsrc --keepParent "$candidate" "$work/feed/BCTask.zip"
 # It drives the same downloader, signature checks and installer as the app menu.
 sources=.build/checkouts/Sparkle/sparkle-cli
 frameworks="$installed/Contents/Frameworks"
-clang -fobjc-arc -F "$frameworks" -framework Sparkle -framework Cocoa \
+clang -fobjc-arc '-DSPU_OBJC_DIRECT=__attribute__((objc_direct))' \
+    '-DSPU_OBJC_DIRECT_MEMBERS=__attribute__((objc_direct_members))' \
+    -F "$frameworks" -framework Sparkle -framework Cocoa \
     -Wl,-rpath,"$frameworks" "$sources"/*.m -o "$work/check-update"
 "$work/check-update" "$installed" --check-immediately --verbose
 test "$(plutil -extract CFBundleVersion raw "$installed/Contents/Info.plist")" = 2

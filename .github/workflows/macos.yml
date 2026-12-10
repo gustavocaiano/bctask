@@ -63,6 +63,17 @@ jobs:
           name: BCTask
           path: dist
       - run: swift package resolve
+      - name: Check that the release advances installed apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // empty')
+          if [[ -n "$previous" && "$previous" != "$GITHUB_REF_NAME" ]]; then
+            gh release download "$previous" --pattern appcast.xml --dir "$RUNNER_TEMP/previous"
+            last_build=$(xmllint --xpath 'string(//*[local-name()="item"][1]/*[local-name()="version"])' "$RUNNER_TEMP/previous/appcast.xml")
+            build=$(plutil -extract CFBundleVersion raw Support/Info.plist)
+            ruby -rrubygems -e 'abort "Increase CFBundleVersion above the published build" unless Gem::Version.new(ARGV[0]) > Gem::Version.new(ARGV[1])' "$build" "$last_build"
+          fi
       - name: Sign the update and its feed
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}

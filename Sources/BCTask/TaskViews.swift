@@ -513,29 +513,6 @@ struct TaskListRowView: View {
     }
 }
 
-private struct TaskStatusBadge: View {
-    let status: TaskStatus
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: status.symbolName)
-            Text(status.displayName)
-            Image(systemName: "chevron.down")
-                .font(.system(size: 9, weight: .semibold))
-        }
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(BCTaskTheme.statusColor(status))
-            .padding(.horizontal, 9)
-            .frame(minHeight: 30)
-            .background(BCTaskTheme.statusColor(status).opacity(0.10), in: Capsule())
-            .overlay {
-                Capsule().strokeBorder(BCTaskTheme.statusColor(status).opacity(0.22))
-                    .allowsHitTesting(false)
-            }
-            .accessibilityLabel("Status: \(status.displayName)")
-    }
-}
-
 private struct TaskStatusMenu: View {
     let taskTitle: String
     let currentStatus: TaskStatus
@@ -559,11 +536,14 @@ private struct TaskStatusMenu: View {
                 }
             }
         } label: {
-            TaskStatusBadge(status: currentStatus)
+            Label(currentStatus.displayName, systemImage: currentStatus.symbolName)
         }
         .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        .menuIndicator(.visible)
         .fixedSize()
+        .padding(.horizontal, 8)
+        .frame(minHeight: 28)
+        .background(BCTaskTheme.statusColor(currentStatus).opacity(0.12), in: Capsule())
         .help("Change status")
         .accessibilityLabel("Change status for \(taskTitle)")
         .accessibilityValue(currentStatus.displayName)
@@ -934,10 +914,8 @@ private struct ArchiveTaskRowView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(BCTaskTheme.textTertiary)
                 }
-                // One quiet line of context: read-only, links still clickable,
-                // and never competing with Restore/Delete for width.
                 if TaskNotes.hasContent(task.notes) {
-                    TaskNotesPreview(notes: task.notes, lineLimit: 1, color: BCTaskTheme.textTertiary)
+                    TaskNotesPreview(notes: task.notes, lineLimit: 2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1001,13 +979,13 @@ struct TaskStatusControl: View {
     private func statusLabel(_ status: TaskStatus, selected: Bool) -> some View {
         Label(status.displayName, systemImage: selected ? status.selectedSymbolName : status.symbolName)
             .font(.system(size: 11, weight: .semibold))
-        .foregroundStyle(selected ? BCTaskTheme.statusColor(status) : BCTaskTheme.textSecondary)
-        .frame(minWidth: 55, minHeight: 40)
-        .background {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(selected ? BCTaskTheme.statusColor(status).opacity(0.12) : .clear)
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .foregroundStyle(selected ? BCTaskTheme.statusColor(status) : BCTaskTheme.textSecondary)
+            .frame(minWidth: 55, minHeight: 40)
+            .background {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(selected ? BCTaskTheme.statusColor(status).opacity(0.12) : .clear)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
 

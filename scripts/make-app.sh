@@ -104,14 +104,12 @@ if ! command -v otool >/dev/null 2>&1; then
     echo "FAIL: otool not found; cannot verify executable minimum OS" >&2
     exit 1
 fi
-macho_minos="$(otool -l "$macho_path" | awk '/LC_BUILD_VERSION/{seen=1} seen && $1 == "minos" {print $2; exit}')"
-if [ -z "$macho_minos" ]; then
-    echo "FAIL: no LC_BUILD_VERSION minos in executable; cannot verify minimum OS" >&2
-    exit 1
-fi
-if [ "$macho_minos" != "$expected_minos" ]; then
-    echo "FAIL: executable minimum OS is $macho_minos, expected $expected_minos" >&2
-    exit 1
-fi
+for arch in $(lipo -archs "$macho_path"); do
+    macho_minos="$(otool -arch "$arch" -l "$macho_path" | awk '/LC_BUILD_VERSION/{seen=1} seen && $1 == "minos" {print $2; exit}')"
+    if [ "$macho_minos" != "$expected_minos" ]; then
+        echo "FAIL: $arch executable minimum OS is '$macho_minos', expected $expected_minos" >&2
+        exit 1
+    fi
+done
 
-echo "Assembled $app_path ($config); icon=$bundled_icon, LSUIElement=true, plist min OS $plist_minos, Mach-O minos $macho_minos"
+echo "Assembled $app_path ($config); icon=$bundled_icon, LSUIElement=true, minimum macOS $plist_minos"

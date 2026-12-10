@@ -128,13 +128,13 @@ struct ContentView: View {
                 case .list:
                     TaskListView(
                         tasks: model.activeTasks,
-                        focusedTaskID: focusedTaskID,
+                        focusedTaskID: entryIsFocused ? nil : focusedTaskID,
                         onFocusTask: focusTask
                     )
                 case .kanban:
                     TaskKanbanView(
                         tasks: model.activeTasks,
-                        focusedTaskID: focusedTaskID,
+                        focusedTaskID: entryIsFocused ? nil : focusedTaskID,
                         onFocusTask: focusTask
                     )
                 }
@@ -396,16 +396,17 @@ private struct AppHeaderView: View {
     let archiveCount: Int
 
     var body: some View {
+        let count = section == .tasks ? activeCount : archiveCount
         HStack(spacing: 16) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(section == .tasks ? "My tasks" : "Archive")
                     .font(.system(size: 28, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
-                Text("\(section == .tasks ? activeCount : archiveCount)")
+                Text("\(count)")
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(BCTaskTheme.textSecondary)
                     .monospacedDigit()
-                    .accessibilityLabel("\(section == .tasks ? activeCount : archiveCount) tasks")
+                    .accessibilityLabel(count == 1 ? "1 task" : "\(count) tasks")
             }
 
             Spacer(minLength: 12)
