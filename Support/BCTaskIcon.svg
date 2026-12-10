@@ -1,35 +1,57 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 256 256">
+  <title>BCTask</title>
   <defs>
-    <linearGradient id="base" x1="150" y1="110" x2="850" y2="920" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#161616"/>
-      <stop offset="0.52" stop-color="#080808"/>
-      <stop offset="1" stop-color="#020202"/>
+    <path id="tile" d="M88 22h80c24 0 35 1 45 8 8 5 14 13 17 22 3 10 3 20 3 36v80c0 25-2 37-9 47-6 8-14 13-23 16-9 2-18 2-33 2H88c-25 0-37-2-47-9-8-6-13-14-16-23-2-9-2-18-2-33V88c0-25 2-37 9-47 6-8 14-13 23-16 9-3 18-3 33-3Z"/>
+    <clipPath id="surface"><use xlink:href="#tile"/></clipPath>
+    <rect id="front" x="59" y="91" width="145" height="105" rx="18"/>
+    <clipPath id="frontClip"><use xlink:href="#front"/></clipPath>
+    <linearGradient id="ceramic" x1="0%" y1="0%" x2="86%" y2="100%">
+      <stop stop-color="#fffefd"/><stop offset=".32" stop-color="#f4f4ff"/><stop offset=".7" stop-color="#e0e6f4"/><stop offset="1" stop-color="#c3d1e6"/>
     </linearGradient>
-    <linearGradient id="cyan" x1="225" y1="700" x2="785" y2="285" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#16CBDD"/>
-      <stop offset="1" stop-color="#67F5FF"/>
+    <radialGradient id="cast" cx="60%" cy="74%" r="51%">
+      <stop stop-color="#9daed8" stop-opacity=".42"/><stop offset="1" stop-color="#adbbdb" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="back" x1="0%" y1="0%" x2="68%" y2="100%">
+      <stop stop-color="#b2b1ff"/><stop offset=".27" stop-color="#8589ed"/><stop offset=".65" stop-color="#5366c1"/><stop offset="1" stop-color="#324d8d"/>
     </linearGradient>
-    <filter id="cyanGlow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="22"/>
-    </filter>
-    <clipPath id="iconClip">
-      <rect x="62" y="56" width="900" height="900" rx="212"/>
-    </clipPath>
+    <linearGradient id="glass" x1="0%" y1="0%" x2="86%" y2="100%">
+      <stop stop-color="#d9fffa" stop-opacity=".91"/><stop offset=".28" stop-color="#a4eae7" stop-opacity=".85"/><stop offset=".64" stop-color="#7ed9dd" stop-opacity=".86"/><stop offset="1" stop-color="#78b8cf" stop-opacity=".94"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="8%" y1="0%" x2="70%" y2="100%">
+      <stop stop-color="#fff"/><stop offset=".38" stop-color="#ddffff" stop-opacity=".9"/><stop offset=".65" stop-color="#98d4e1"/><stop offset="1" stop-color="#e7fffc"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="12%" y1="80%" x2="92%" y2="0%">
+      <stop stop-color="#164c70"/><stop offset=".52" stop-color="#174f7d"/><stop offset="1" stop-color="#2a669c"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="8%" y1="0%" x2="75%" y2="100%">
+      <stop stop-color="#fff"/><stop offset=".46" stop-color="#dae0ee"/><stop offset="1" stop-color="#a1b3d2"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="170%" height="180%"><feGaussianBlur stdDeviation="3.4"/></filter>
+    <filter id="cardShadow" x="-35%" y="-35%" width="180%" height="190%"><feGaussianBlur stdDeviation="5"/></filter>
   </defs>
-
-  <rect x="48" y="48" width="928" height="928" rx="224" fill="#000000" opacity="0.34"/>
-  <rect x="62" y="56" width="900" height="900" rx="212" fill="url(#base)" stroke="#2A2A2A" stroke-width="8"/>
-
-  <g clip-path="url(#iconClip)">
-    <g fill="none" stroke-linecap="round">
-      <path d="M286 298 H722" stroke="#FFFFFF" stroke-opacity="0.15" stroke-width="44"/>
-      <path d="M598 728 H748" stroke="#FFFFFF" stroke-opacity="0.13" stroke-width="44"/>
+  <use xlink:href="#tile" fill="#455372" opacity=".25" transform="translate(0 3.5)" filter="url(#shadow)"/>
+  <use xlink:href="#tile" fill="url(#ceramic)"/>
+  <g clip-path="url(#surface)">
+    <use xlink:href="#tile" fill="url(#cast)"/>
+    <use xlink:href="#tile" fill="none" stroke="url(#rim)" stroke-width="2.5"/>
+    <g transform="rotate(-13 126 116)">
+      <rect x="58" y="65" width="139" height="110" rx="18" fill="#5b6d9e" opacity=".3" transform="translate(1 5)" filter="url(#cardShadow)"/>
+      <rect x="58" y="65" width="139" height="110" rx="18" fill="#54619d" transform="translate(0 2)"/>
+      <rect x="58" y="65" width="139" height="110" rx="18" fill="url(#back)" stroke="#d4d7ff" stroke-width="1.2"/>
+      <path d="M76 68H177" stroke="#f3f0ff" opacity=".65" stroke-width="1" fill="none" stroke-linecap="round"/>
     </g>
-    <circle cx="228" cy="298" r="22" fill="#3CEBF4" opacity="0.82"/>
-    <circle cx="540" cy="728" r="22" fill="#FFFFFF" opacity="0.16"/>
-
-    <path d="M232 526 L408 692 L790 318" fill="none" stroke="#16D9E8" stroke-opacity="0.22" stroke-width="138" stroke-linecap="round" stroke-linejoin="round" filter="url(#cyanGlow)"/>
-    <path d="M232 526 L408 692 L790 318" fill="none" stroke="url(#cyan)" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="rotate(5 131.5 143.5)">
+      <use xlink:href="#front" fill="#355b84" opacity=".43" transform="translate(0 6)" filter="url(#cardShadow)"/>
+      <use xlink:href="#front" fill="#6ba6c1" transform="translate(0 2.3)"/>
+      <use xlink:href="#front" fill="url(#glass)" stroke="url(#edge)" stroke-width="1.6"/>
+      <g clip-path="url(#frontClip)">
+        <path d="M42 133c27 11 103 13 174-31V82H41Z" fill="#f3ffff" opacity=".16"/>
+        <path d="M43 134c40 11 102 11 162-24" stroke="#f3ffff" stroke-width=".7" opacity=".35" fill="none"/>
+      </g>
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="15">
+        <path d="m96 143 23 21 44-49" stroke="#e7ffff" opacity=".8" transform="translate(0 1.3)"/>
+        <path d="m96 143 23 21 44-49" stroke="url(#ink)"/>
+      </g>
+    </g>
   </g>
 </svg>
