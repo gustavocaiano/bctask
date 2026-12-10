@@ -105,7 +105,7 @@ func textFrame(_ window: AXUIElement, _ text: String) throws -> CGRect {
         find(window) { element in
             let role = attr(element, kAXRoleAttribute) as? String ?? ""
             let names = labels(element)
-            return ["AXStaticText", "AXTextField", "AXTextArea"].contains(role)
+            return ["AXStaticText", "AXTextField", "AXTextArea", "AXHeading"].contains(role)
                 && (names.contains(text) || names.contains("Notes: " + text))
         }.flatMap(frame)
     }
@@ -241,16 +241,23 @@ func run() throws {
 
         guard let extras = attr(ax, kAXExtrasMenuBarAttribute) else { throw Failure("Missing menu bar tickers") }
         let ticker = try waitFor("pinned task ticker") {
-            find(extras as! AXUIElement) { labels($0).contains("Polish the menu bar") }.flatMap(frame)
+            find(extras as! AXUIElement) { labels($0).contains("Polish the menu bar") }
         }
-        click(CGPoint(x: ticker.midX, y: ticker.midY))
+        let press = AXUIElementPerformAction(ticker, kAXPressAction as CFString)
+        if press != .success, let rect = frame(ticker) {
+            click(CGPoint(x: rect.midX, y: rect.midY))
+        }
         let card = try waitFor("pinned card") {
-            (attr(ax, kAXWindowsAttribute) as? [AXUIElement])?.first { labels($0).contains("Polish the menu bar") }
+            (attr(ax, kAXWindowsAttribute) as? [AXUIElement])?.first { candidate in
+                find(candidate) { attr($0, kAXRoleAttribute) as? String == "AXHeading" && labels($0).contains("Polish the menu bar") } != nil
+                    || labels(candidate).contains("Polish the menu bar")
+            }
         }
         try copyWord("Polish the menu bar", in: card)
         print("Verified list, Kanban, archive and pinned text")
     } catch {
-        dumpTree(window)
+        for item in attr(ax, kAXWindowsAttribute) as? [AXUIElement] ?? [] { dumpTree(item) }
+        if let extras = attr(ax, kAXExtrasMenuBarAttribute) { dumpTree(extras as! AXUIElement) }
         throw error
     }
 }
