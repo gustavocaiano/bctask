@@ -45,6 +45,5 @@ struct AppMenuSurfaceView: View {
                 idealHeight: AppExperience.surfaceIdealSize.height,
                 maxHeight: .infinity
             )
-            .preferredColorScheme(.dark)
     }
 }

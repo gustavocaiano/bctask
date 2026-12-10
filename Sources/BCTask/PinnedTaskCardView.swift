@@ -41,7 +41,6 @@ struct PinnedTaskCardView: View {
         }
         .foregroundStyle(BCTaskTheme.textPrimary)
         .frame(minWidth: 300, idealWidth: 320, maxWidth: 360, minHeight: 210)
-        .preferredColorScheme(.dark)
     }
 
     private func storageLockedState(_ message: String) -> some View {
@@ -88,12 +87,14 @@ struct PinnedTaskCardView: View {
                     commitOpenPinnedNotes()
                     model.setPinned(task, !task.isPinned)
                 }
+                TaskActionsMenu(task: task)
             }
 
             VStack(alignment: .leading, spacing: 7) {
                 Text(task.title)
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(BCTaskTheme.textPrimary)
+                    .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 TaskTimingLabel(task: task)
@@ -156,12 +157,6 @@ struct PinnedTaskCardView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(BCTaskTheme.surface.opacity(0.72))
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(BCTaskTheme.accent)
-                .frame(height: 2)
-        }
     }
 
     /// Note button in the header: commits and closes, or opens with a fresh

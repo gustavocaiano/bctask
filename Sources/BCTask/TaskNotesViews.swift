@@ -32,11 +32,12 @@ enum TaskNotes {
 struct LinkifiedText: View {
     let text: String
     var color: Color = BCTaskTheme.textSecondary
-    var font: Font = .system(size: 11)
+    var font: Font = .system(size: 12)
 
     var body: some View {
         Text(Self.attributed(text: text, baseColor: color))
             .font(font)
+            .textSelection(.enabled)
     }
 
     /// Builds the link-tagged attributed string. Kept static so previews and
@@ -65,7 +66,7 @@ struct TaskNotesPreview: View {
     let notes: String
     var lineLimit: Int? = 2
     var color: Color = BCTaskTheme.textSecondary
-    var font: Font = .system(size: 11)
+    var font: Font = .system(size: 12)
 
     var body: some View {
         LinkifiedText(text: notes, color: color, font: font)

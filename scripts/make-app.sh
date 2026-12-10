@@ -35,7 +35,21 @@ icon_path="$app_path/Contents/Resources/BCTask.icns"
 echo "==> assembling $app_path from $bin_path/BCTask"
 rm -rf "$app_path"
 mkdir -p "$app_path/Contents/MacOS" "$app_path/Contents/Resources"
-cp "$bin_path/BCTask" "$macho_path"
+if [ "${BCTASK_UNIVERSAL:-0}" = 1 ]; then
+    case "$(uname -m)" in
+        arm64) other_arch=x86_64 ;;
+        x86_64) other_arch=arm64 ;;
+        *) echo "Unsupported build host" >&2; exit 1 ;;
+    esac
+    swift build -c "$config" --arch "$other_arch" --product BCTask
+    other_bin="$(swift build -c "$config" --arch "$other_arch" --show-bin-path)"
+    lipo -create "$bin_path/BCTask" "$other_bin/BCTask" -output "$macho_path"
+    lipo -verify_arch arm64 x86_64 "$macho_path"
+else
+    cp "$bin_path/BCTask" "$macho_path"
+fi
+mkdir -p "$app_path/Contents/Frameworks"
+ditto "$bin_path/Sparkle.framework" "$app_path/Contents/Frameworks/Sparkle.framework"
 cp "$root/Support/Info.plist" "$plist_path"
 if [ ! -s "$icon_source" ]; then
     echo "FAIL: app icon source is missing or empty: $icon_source" >&2
@@ -83,7 +97,7 @@ if [ "$plist_minos" != "$expected_minos" ]; then
     echo "FAIL: LSMinimumSystemVersion must be $expected_minos, got '$plist_minos'" >&2
     exit 1
 fi
-codesign --verify --strict "$app_path"
+codesign --verify --deep --strict "$app_path"
 
 echo "==> verifying executable minimum OS (Mach-O)"
 if ! command -v otool >/dev/null 2>&1; then

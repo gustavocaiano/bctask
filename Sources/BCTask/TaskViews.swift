@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import BCTaskCore
 
@@ -40,7 +41,7 @@ struct TaskListView: View {
                     }
                     .onChange(of: focusedTaskID) { taskID in
                         guard let taskID else { return }
-                        proxy.scrollTo(taskID, anchor: .center)
+                        proxy.scrollTo(taskID)
                     }
                 }
                 .onDisappear {
@@ -234,7 +235,7 @@ struct TaskKanbanView: View {
                 }
                 .onChange(of: focusedTaskID) { taskID in
                     guard let taskID else { return }
-                    proxy.scrollTo(taskID, anchor: .center)
+                    proxy.scrollTo(taskID)
                 }
             }
             .onChange(of: taskIDs) { ids in
@@ -471,16 +472,12 @@ struct TaskListRowView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 11) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(BCTaskTheme.statusColor(task.status))
-                .frame(width: 3, height: 30)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text(task.title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(BCTaskTheme.textPrimary)
+                    .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -501,8 +498,6 @@ struct TaskListRowView: View {
             }
             .frame(minWidth: 130, maxWidth: .infinity, alignment: .leading)
 
-            TaskStatusBadge(status: task.status)
-
             TaskStatusMenu(
                 taskTitle: task.title,
                 currentStatus: task.status,
@@ -520,32 +515,15 @@ struct TaskListRowView: View {
                 onPin(!task.isPinned)
             }
 
-            TaskDeleteButton {
-                onDelete()
-            }
+            TaskActionsMenu(task: task, onDelete: onDelete)
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 6)
-        .padding(.vertical, 9)
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .padding(.vertical, 10)
         .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(
-                    isFocused
-                        ? BCTaskTheme.accent.opacity(0.075)
-                        : (isHovering ? BCTaskTheme.surfaceHover : BCTaskTheme.surface)
-                )
+            TaskCardSurface(isFocused: isFocused, isHovering: isHovering)
         }
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(
-                    isFocused
-                        ? BCTaskTheme.accent.opacity(0.78)
-                        : (task.isPinned ? BCTaskTheme.accent.opacity(0.18) : BCTaskTheme.hairline),
-                    lineWidth: isFocused ? 1.5 : 1
-                )
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .onTapGesture(perform: onFocus)
+        .simultaneousGesture(TapGesture().onEnded { onFocus() })
         .onHover { hovering in
             isHovering = hovering
         }
@@ -560,15 +538,20 @@ private struct TaskStatusBadge: View {
     let status: TaskStatus
 
     var body: some View {
-        Label(status.displayName, systemImage: status.selectedSymbolName)
+        HStack(spacing: 5) {
+            Image(systemName: status.symbolName)
+            Text(status.displayName)
+            Image(systemName: "chevron.down")
+                .font(.system(size: 9, weight: .semibold))
+        }
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(BCTaskTheme.statusColor(status))
             .padding(.horizontal, 9)
-            .frame(minHeight: 28)
+            .frame(minHeight: 30)
             .background(BCTaskTheme.statusColor(status).opacity(0.10), in: Capsule())
             .overlay {
-                Capsule()
-                    .stroke(BCTaskTheme.statusColor(status).opacity(0.20), lineWidth: 1)
+                Capsule().strokeBorder(BCTaskTheme.statusColor(status).opacity(0.22))
+                    .allowsHitTesting(false)
             }
             .accessibilityLabel("Status: \(status.displayName)")
     }
@@ -597,17 +580,14 @@ private struct TaskStatusMenu: View {
                 }
             }
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(BCTaskTheme.textSecondary)
-                .frame(width: 40, height: 40)
-                .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            TaskStatusBadge(status: currentStatus)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Change status")
         .accessibilityLabel("Change status for \(taskTitle)")
+        .accessibilityValue(currentStatus.displayName)
         .accessibilityHint("Opens Todo, Doing, and Done actions.")
     }
 }
@@ -789,11 +769,22 @@ private struct KanbanTaskCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            dragBody
+            HStack(spacing: 4) {
+                dragHandle
+                Spacer()
+                TaskPinButton(isPinned: task.isPinned) { onPin(!task.isPinned) }
+                TaskActionsMenu(task: task, onDelete: onDelete)
+            }
 
-            // The editor deliberately lives outside the `.onDrag` subtree so a
-            // focused TextEditor keeps its own mouse/selection handling while
-            // the card body above it stays draggable.
+            Text(task.title)
+                .font(.system(size: 14, weight: .semibold))
+                .textSelection(.enabled)
+                .lineLimit(5)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            TaskTimingLabel(task: task)
+
             if isNotesEditing {
                 TaskNotesEditor(
                     taskTitle: task.title,
@@ -804,30 +795,23 @@ private struct KanbanTaskCardView: View {
                     onEditingFocusChanged: onNotesEditingFocus
                 )
                 .transition(.opacity)
+            } else if TaskNotes.hasContent(task.notes) {
+                TaskNotesPreview(notes: task.notes, lineLimit: 2)
+            }
+
+            HStack {
+                TaskStatusMenu(taskTitle: task.title, currentStatus: task.status,
+                               availableTargets: availableTargets, onSelect: onStatus)
+                Spacer(minLength: 0)
+                TaskNoteButton(hasNotes: TaskNotes.hasContent(task.notes),
+                               isEditing: isNotesEditing, action: onToggleNotes)
             }
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 5)
-        .padding(.vertical, 8)
+        .padding(10)
         .background {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(
-                    isFocused
-                        ? BCTaskTheme.accent.opacity(0.075)
-                        : (isHovering ? BCTaskTheme.surfaceHover : BCTaskTheme.surfaceRaised)
-                )
+            TaskCardSurface(isFocused: isFocused, isHovering: isHovering)
         }
-        .overlay {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .stroke(
-                    isFocused
-                        ? BCTaskTheme.accent.opacity(0.82)
-                        : (task.isPinned ? BCTaskTheme.accent.opacity(0.22) : BCTaskTheme.hairline),
-                    lineWidth: isFocused ? 1.5 : 1
-                )
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .onTapGesture(perform: onFocus)
+        .simultaneousGesture(TapGesture().onEnded { onFocus() })
         .onHover { hovering in
             isHovering = hovering
         }
@@ -836,58 +820,23 @@ private struct KanbanTaskCardView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(task.title)
         .accessibilityValue(isFocused ? "Focused, \(task.status.displayName)" : task.status.displayName)
-        .accessibilityHint("Drag to another Kanban column to change status. Status buttons remain available.")
+        .accessibilityHint("Use the drag handle or the status menu to move this task.")
     }
 
-    /// Card content that carries the drag payload.
-    private var dragBody: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .top, spacing: 5) {
-                Text(task.title)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(BCTaskTheme.textPrimary)
-                    .lineLimit(5)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                TaskPinButton(isPinned: task.isPinned) {
-                    onPin(!task.isPinned)
-                }
-
-                TaskDeleteButton {
-                    onDelete()
-                }
+    private var dragHandle: some View {
+        Image(systemName: "line.3.horizontal")
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(BCTaskTheme.textSecondary)
+            .frame(width: 40, height: 40)
+            .contentShape(Rectangle())
+            .help("Drag task to another column")
+            .accessibilityLabel("Drag \(task.title)")
+            .onDrag {
+                onDragBegan()
+                return KanbanTaskDragPayload(taskID: task.id).itemProvider()
+            } preview: {
+                KanbanTaskDragPreview(task: task, reduceMotion: reduceMotion)
             }
-
-            TaskTimingLabel(task: task)
-
-            if !isNotesEditing && TaskNotes.hasContent(task.notes) {
-                TaskNotesPreview(notes: task.notes, lineLimit: 2)
-            }
-
-            HStack(spacing: 5) {
-                TaskStatusControl(
-                    task: task,
-                    availableTargets: availableTargets,
-                    compact: true,
-                    onSelect: onStatus
-                )
-
-                Spacer(minLength: 4)
-
-                TaskNoteButton(
-                    hasNotes: TaskNotes.hasContent(task.notes),
-                    isEditing: isNotesEditing,
-                    action: onToggleNotes
-                )
-            }
-        }
-        .onDrag {
-            onDragBegan()
-            return KanbanTaskDragPayload(taskID: task.id).itemProvider()
-        } preview: {
-            KanbanTaskDragPreview(task: task, reduceMotion: reduceMotion)
-        }
     }
 }
 
@@ -997,7 +946,8 @@ private struct ArchiveTaskRowView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(task.title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 14, weight: .medium))
+                    .textSelection(.enabled)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                 if let archivedAt = task.archivedAt {
@@ -1023,21 +973,12 @@ private struct ArchiveTaskRowView: View {
             .accessibilityLabel("Restore \(task.title)")
             .accessibilityHint("Moves this task back to Todo.")
 
-            TaskDeleteButton {
-                onDelete()
-            }
-            .help("Delete from archive")
-            .accessibilityLabel("Delete \(task.title) from archive")
-            .accessibilityHint("Removes this archived task permanently. There is no undo.")
+            TaskActionsMenu(task: task, onDelete: onDelete)
         }
         .padding(.leading, 10)
         .padding(.trailing, 7)
         .padding(.vertical, 7)
-        .background(BCTaskTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(BCTaskTheme.hairline, lineWidth: 1)
-        }
+        .background { TaskCardSurface() }
         .accessibilityElement(children: .contain)
     }
 }
@@ -1119,17 +1060,39 @@ struct TaskPinButton: View {
     }
 }
 
-struct TaskDeleteButton: View {
-    let action: () -> Void
+struct TaskActionsMenu: View {
+    let task: TaskItem
+    var onDelete: (() -> Void)? = nil
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: "trash")
+        Menu {
+            Button("Copy title") { copy(task.title) }
+            if TaskNotes.hasContent(task.notes) {
+                Button("Copy note") { copy(task.notes) }
+            }
+            if let onDelete {
+                Divider()
+                Button(role: .destructive, action: onDelete) {
+                    Label("Delete task", systemImage: "trash")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(BCTaskTheme.textSecondary)
+                .frame(width: 40, height: 40)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(BCTaskIconButtonStyle(isActive: false))
-        .help("Delete task")
-        .accessibilityLabel("Delete task")
-        .accessibilityHint("Removes this task permanently. There is no undo.")
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("More task actions")
+        .accessibilityLabel("More actions for \(task.title)")
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 }
 
@@ -1157,17 +1120,15 @@ struct TaskTimingLabel: View {
     let task: TaskItem
 
     var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: task.status == .done ? "clock" : task.status.symbolName)
-                .accessibilityHidden(true)
-            if let deadline = TaskStore.archivalDeadline(of: task) {
+        if let deadline = TaskStore.archivalDeadline(of: task) {
+            HStack(spacing: 4) {
+                Image(systemName: "clock")
+                    .accessibilityHidden(true)
                 Text("Archives ") + Text(deadline, style: .relative)
-            } else {
-                Text(task.status == .doing ? "In progress" : "Ready")
             }
+            .font(.system(size: 11))
+            .foregroundStyle(BCTaskTheme.textSecondary)
         }
-        .font(.system(size: 10, weight: .medium))
-        .foregroundStyle(BCTaskTheme.statusColor(task.status))
     }
 }
 

@@ -1,4 +1,5 @@
 import AppKit
+import Sparkle
 import SwiftUI
 
 /// Phase 3 application shell: an AppKit status-item lifecycle for the
@@ -25,14 +26,16 @@ enum BCTaskMain {
 final class BCTaskApp: NSObject, NSApplicationDelegate {
     private let model: AppModel
     private let router: TaskCommandRouter
+    private let updater: SPUStandardUpdaterController?
     private var controller: StatusItemPanelsController?
 
     /// Test/fixture seam: build the delegate around an injected model and
     /// router so deterministic tests can exercise the launch/reopen path
     /// against a temporary store instead of the user's standard storage.
-    init(model: AppModel, router: TaskCommandRouter) {
+    init(model: AppModel, router: TaskCommandRouter, updater: SPUStandardUpdaterController? = nil) {
         self.model = model
         self.router = router
+        self.updater = updater
     }
 
     /// Internal testing seam over the installed controller lifecycle.
@@ -44,7 +47,9 @@ final class BCTaskApp: NSObject, NSApplicationDelegate {
         app.setActivationPolicy(.accessory)
         // Production wiring: default model (standard Application Support
         // store) and default command router.
-        let delegate = BCTaskApp(model: AppModel(), router: TaskCommandRouter())
+        let updater = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") == nil ? nil
+            : SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        let delegate = BCTaskApp(model: AppModel(), router: TaskCommandRouter(), updater: updater)
         // NSApplication.delegate is weak: the run loop below is the app's
         // whole lifetime, so the delegate is pinned explicitly for the entire
         // blocking call instead of relying on frame lifetime.
@@ -55,7 +60,7 @@ final class BCTaskApp: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let controller = StatusItemPanelsController(model: model, router: router)
+        let controller = StatusItemPanelsController(model: model, router: router, updater: updater)
         self.controller = controller
         controller.start()
         // The main surface must appear focused immediately at launch, not

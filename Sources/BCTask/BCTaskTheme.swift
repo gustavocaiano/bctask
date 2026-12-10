@@ -1,33 +1,26 @@
+import AppKit
 import SwiftUI
 import BCTaskCore
 
-/// Programmatic UI tokens give every visible surface one deliberate
-/// black/cyan language; the bundled app icon lives separately in `Support`.
 enum BCTaskTheme {
-    static let canvas = Color(red: 0.018, green: 0.018, blue: 0.018)
-    static let canvasLift = Color(red: 0.045, green: 0.045, blue: 0.045)
-    static let surface = Color(red: 0.065, green: 0.065, blue: 0.065)
-    static let surfaceRaised = Color(red: 0.095, green: 0.095, blue: 0.095)
-    static let surfaceHover = Color(red: 0.135, green: 0.135, blue: 0.135)
+    static let canvas = Color(nsColor: .windowBackgroundColor)
+    static let surfaceRaised = Color(nsColor: .controlBackgroundColor)
+    static let surfaceHover = Color.primary.opacity(0.08)
 
-    static let accent = Color(red: 0.27, green: 0.89, blue: 0.95)
-    static let accentStrong = Color(red: 0.04, green: 0.76, blue: 0.86)
-    static let statusTodo = Color(red: 1.00, green: 0.43, blue: 0.43)
-    static let statusDoing = Color(red: 0.98, green: 0.78, blue: 0.28)
-    static let statusDone = Color(red: 0.43, green: 0.88, blue: 0.68)
-    static let danger = Color(red: 1.00, green: 0.49, blue: 0.48)
+    static let accent = Color.accentColor
+    static let danger = Color(nsColor: .systemRed)
 
-    static let textPrimary = Color(red: 0.96, green: 0.96, blue: 0.96)
-    static let textSecondary = Color(red: 0.72, green: 0.72, blue: 0.72)
-    static let textTertiary = Color(red: 0.55, green: 0.55, blue: 0.55)
-    static let hairline = Color.white.opacity(0.07)
-    static let hairlineStrong = Color.white.opacity(0.11)
+    static let textPrimary = Color(nsColor: .labelColor)
+    static let textSecondary = Color(nsColor: .secondaryLabelColor)
+    static let textTertiary = Color(nsColor: .secondaryLabelColor)
+    static let hairline = Color(nsColor: .separatorColor)
+    static let hairlineStrong = Color.primary.opacity(0.22)
 
     static func statusColor(_ status: TaskStatus) -> Color {
         switch status {
-        case .todo: statusTodo
-        case .doing: statusDoing
-        case .done: statusDone
+        case .todo: textSecondary
+        case .doing: Color(nsColor: .systemIndigo)
+        case .done: Color(nsColor: .systemGreen)
         }
     }
 }
@@ -59,26 +52,103 @@ extension TaskStatus {
 }
 
 struct BCTaskBackground: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
     var body: some View {
         ZStack {
-            BCTaskTheme.canvas
-            LinearGradient(
-                colors: [
-                    BCTaskTheme.canvasLift.opacity(0.52),
-                    BCTaskTheme.canvas.opacity(0.26),
-                    BCTaskTheme.canvas,
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            RadialGradient(
-                colors: [BCTaskTheme.accent.opacity(0.055), .clear],
-                center: .topTrailing,
-                startRadius: 0,
-                endRadius: 420
-            )
+            if reduceTransparency || contrast == .increased {
+                BCTaskTheme.canvas
+            } else {
+                WindowBackdrop()
+                LinearGradient(
+                    colors: [.cyan.opacity(0.19), .clear, .indigo.opacity(0.16)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
         }
         .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct WindowBackdrop: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .underWindowBackground
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
+/// A separate background keeps the material out of text and control hit testing.
+struct ControlGlass: View {
+    let radius: CGFloat
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
+
+    var body: some View {
+        Group {
+            if reduceTransparency || contrast == .increased {
+                shape.fill(BCTaskTheme.surfaceRaised)
+                    .overlay { shape.strokeBorder(BCTaskTheme.hairlineStrong) }
+            } else {
+                translucentSurface
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var translucentSurface: some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            Color.clear.glassEffect(.regular, in: shape)
+        } else {
+            frostedSurface
+        }
+        #else
+        frostedSurface
+        #endif
+    }
+
+    private var frostedSurface: some View {
+        shape.fill(.regularMaterial)
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.5), BCTaskTheme.hairline],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                )
+            }
+            .shadow(color: .black.opacity(0.10), radius: 5, y: 2)
+    }
+}
+
+struct TaskCardSurface: View {
+    var isFocused = false
+    var isHovering = false
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        shape.fill(BCTaskTheme.surfaceRaised.opacity(reduceTransparency || contrast == .increased ? 1 : 0.62))
+            .overlay {
+                shape.fill(isFocused ? BCTaskTheme.accent.opacity(0.09) : .clear)
+            }
+            .overlay {
+                shape.strokeBorder(isFocused ? BCTaskTheme.accent : BCTaskTheme.hairline,
+                                   lineWidth: isFocused ? 1.5 : 1)
+            }
+            .shadow(color: .black.opacity(isHovering ? 0.11 : 0.045), radius: isHovering ? 5 : 2, y: 1)
+            .accessibilityHidden(true)
     }
 }
 
@@ -120,13 +190,13 @@ struct BCTaskButtonStyle: ButtonStyle {
     }
 
     private var foregroundColor: Color {
-        kind == .primary ? BCTaskTheme.canvas : BCTaskTheme.textPrimary
+        kind == .primary ? Color(nsColor: .alternateSelectedControlTextColor) : BCTaskTheme.textPrimary
     }
 
     private func backgroundColor(isPressed: Bool) -> Color {
         switch kind {
         case .primary:
-            return isPressed ? BCTaskTheme.accentStrong : BCTaskTheme.accent
+            return BCTaskTheme.accent.opacity(isPressed ? 0.82 : 1)
         case .secondary:
             return isPressed ? BCTaskTheme.surfaceHover : BCTaskTheme.surfaceRaised
         case .quiet:
