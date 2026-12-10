@@ -3,7 +3,7 @@
 import PackageDescription
 
 // BCTask — lightweight native macOS menu-bar todo app.
-// Targets macOS 13 (MenuBarExtra availability floor). No third-party dependencies.
+// The app targets macOS 13. Only the executable depends on Sparkle.
 //
 // Test tooling note: on Command Line Tools-only machines (no full Xcode) the
 // Swift Testing framework and macro plugin live outside the SDK, so
@@ -18,6 +18,9 @@ let package = Package(
     products: [
         .library(name: "BCTaskCore", targets: ["BCTaskCore"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
+    ],
     targets: [
         .target(
             name: "BCTaskCore",
@@ -25,8 +28,9 @@ let package = Package(
         ),
         .executableTarget(
             name: "BCTask",
-            dependencies: ["BCTaskCore"],
-            swiftSettings: [.swiftLanguageMode(.v6)]
+            dependencies: ["BCTaskCore", .product(name: "Sparkle", package: "Sparkle")],
+            swiftSettings: [.swiftLanguageMode(.v6)],
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
         .testTarget(
             name: "BCTaskCoreTests",

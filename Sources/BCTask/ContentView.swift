@@ -61,10 +61,6 @@ struct ContentView: View {
                 archiveCount: model.archivedTasks.count
             )
 
-            Rectangle()
-                .fill(BCTaskTheme.hairline)
-                .frame(height: 1)
-
             Group {
                 switch section {
                 case .tasks:
@@ -106,17 +102,9 @@ struct ContentView: View {
                 isFocused: $entryIsFocused,
                 onAdd: addDraft
             )
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
+            .padding(.horizontal, 20)
 
             HStack(spacing: 12) {
-                Text(activeSummary)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(BCTaskTheme.textSecondary)
-                    .monospacedDigit()
-
-                Spacer(minLength: 12)
-
                 Picker("Active task view", selection: $projection) {
                     Label("List", systemImage: "list.bullet")
                         .tag(ActiveTaskProjection.list)
@@ -125,44 +113,36 @@ struct ContentView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 218)
+                .frame(width: 168)
                 .tint(BCTaskTheme.accent)
                 .accessibilityLabel("Active task view")
                 .accessibilityHint("Choose List or Kanban.")
+
+                Spacer()
+                TaskShortcutMenu(commandRouter: commandRouter)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
 
             Group {
                 switch projection {
                 case .list:
                     TaskListView(
                         tasks: model.activeTasks,
-                        focusedTaskID: focusedTaskID,
+                        focusedTaskID: entryIsFocused ? nil : focusedTaskID,
                         onFocusTask: focusTask
                     )
                 case .kanban:
                     TaskKanbanView(
                         tasks: model.activeTasks,
-                        focusedTaskID: focusedTaskID,
+                        focusedTaskID: entryIsFocused ? nil : focusedTaskID,
                         onFocusTask: focusTask
                     )
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            HStack {
-                Spacer()
-                TaskShortcutMenu(commandRouter: commandRouter)
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 10)
         }
-        .environmentObject(model)
-    }
-
-    private var activeSummary: String {
-        let count = model.activeTasks.count
-        return count == 1 ? "1 active task" : "\(count) active tasks"
+        .padding(.bottom, 12)
     }
 
     private func addDraft() {
@@ -207,7 +187,7 @@ struct ContentView: View {
     private func focusTask(_ id: UUID) {
         guard model.activeTasks.contains(where: { $0.id == id }) else { return }
         focusedTaskID = id
-        setEntryFocus(false)
+        if entryIsFocused { setEntryFocus(false) }
     }
 
     private func handleCommand(_ command: TaskSurfaceCommand) {
@@ -393,8 +373,8 @@ private struct TaskShortcutMenu: View {
             }
             .keyboardShortcut(.delete, modifiers: .command)
         } label: {
-            Label("Esc Leave / Hide  ·  Tab View  ·  ↑↓ Focus  ·  ⌘←/⌘→ Move  ·  ⌘P Pin  ·  ⌘⌫ Delete", systemImage: "keyboard")
-                .font(.system(size: 10, weight: .medium))
+            Label("Shortcuts", systemImage: "keyboard")
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(BCTaskTheme.textTertiary)
                 .frame(minHeight: 30)
         }
@@ -416,48 +396,39 @@ private struct AppHeaderView: View {
     let archiveCount: Int
 
     var body: some View {
+        let count = section == .tasks ? activeCount : archiveCount
         HStack(spacing: 16) {
-            HStack(spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(BCTaskTheme.accent.opacity(0.14))
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(BCTaskTheme.accent)
-                        .accessibilityHidden(true)
-                }
-                .frame(width: 38, height: 38)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(BCTaskTheme.accent.opacity(0.2), lineWidth: 1)
-                }
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("BCTask")
-                        .font(.system(size: 16, weight: .semibold))
-                    Text(section == .tasks ? "Todo, Doing, and Done." : "Tasks completed earlier.")
-                        .font(.system(size: 11, weight: .regular))
-                        .foregroundStyle(BCTaskTheme.textSecondary)
-                }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(section == .tasks ? "My tasks" : "Archive")
+                    .font(.system(size: 28, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text("\(count)")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(BCTaskTheme.textSecondary)
+                    .monospacedDigit()
+                    .accessibilityLabel(count == 1 ? "1 task" : "\(count) tasks")
             }
 
             Spacer(minLength: 12)
 
             Picker("Task collection", selection: $section) {
-                Text("Tasks  \(activeCount)")
+                Text("Tasks")
                     .tag(SurfaceSection.tasks)
-                Text("Archive  \(archiveCount)")
+                Text("Archive")
                     .tag(SurfaceSection.archive)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 220)
+            .frame(width: 164)
+            .padding(4)
+            .background { ControlGlass(radius: 12) }
             .tint(BCTaskTheme.accent)
             .accessibilityLabel("Task collection")
             .accessibilityHint("Switch between active tasks and the archive.")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, 16)
     }
 }
 
@@ -472,21 +443,21 @@ private struct TaskEntryView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "plus.circle")
+            Image(systemName: "square.and.pencil")
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(isFocused.wrappedValue ? BCTaskTheme.accent : BCTaskTheme.textTertiary)
                 .accessibilityHidden(true)
 
             TextField("What needs doing?", text: $draft)
                 .textFieldStyle(.plain)
-                .font(.system(size: 14, weight: .regular))
+                .font(.system(size: 15))
                 .focused(isFocused)
                 .onSubmit(onAdd)
                 .accessibilityLabel("New task")
                 .accessibilityHint("Type a task and press Return to add it. Press Escape before using Tab to switch views.")
 
             Button(action: onAdd) {
-                Label("Add", systemImage: "plus")
+                Label("Add task", systemImage: "return")
             }
             .buttonStyle(BCTaskButtonStyle(kind: .primary, compact: true))
             .disabled(trimmedDraft.isEmpty)
@@ -494,21 +465,15 @@ private struct TaskEntryView: View {
             .accessibilityLabel("Add task")
             .accessibilityHint("Adds the task to Todo.")
         }
-        .padding(.leading, 13)
-        .padding(.trailing, 5)
-        .padding(.vertical, 5)
-        .background {
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .fill(BCTaskTheme.surfaceRaised)
-        }
+        .padding(.leading, 16)
+        .padding(.trailing, 7)
+        .padding(.vertical, 7)
+        .background { ControlGlass(radius: 16) }
         .overlay {
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .stroke(
-                    isFocused.wrappedValue ? BCTaskTheme.accent.opacity(0.68) : BCTaskTheme.hairlineStrong,
-                    lineWidth: 1
-                )
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(isFocused.wrappedValue ? BCTaskTheme.accent.opacity(0.8) : .clear, lineWidth: 1.5)
+                .allowsHitTesting(false)
         }
-        .shadow(color: BCTaskTheme.accent.opacity(isFocused.wrappedValue ? 0.08 : 0), radius: 12)
     }
 }
 

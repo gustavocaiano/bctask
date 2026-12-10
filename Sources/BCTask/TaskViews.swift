@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import BCTaskCore
 
@@ -35,12 +36,12 @@ struct TaskListView: View {
                                     .id(task.id)
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 20)
                         .padding(.vertical, 2)
                     }
                     .onChange(of: focusedTaskID) { taskID in
                         guard let taskID else { return }
-                        proxy.scrollTo(taskID, anchor: .center)
+                        proxy.scrollTo(taskID)
                     }
                 }
                 .onDisappear {
@@ -209,7 +210,9 @@ struct TaskKanbanView: View {
     let focusedTaskID: UUID?
     let onFocusTask: (UUID) -> Void
 
-    @State private var draggedTaskID: UUID?
+    @GestureState private var drag: KanbanDrag?
+    @State private var columnFrames: [TaskStatus: CGRect] = [:]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// One open notes editor across the whole board (all three lanes), so
     /// expanding a card in another column closes the current editor.
@@ -229,12 +232,22 @@ struct TaskKanbanView: View {
                             column(for: status, in: geometry)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 20)
                     .padding(.vertical, 2)
                 }
+                .overlay {
+                    if let drag, let task = tasks.first(where: { $0.id == drag.taskID }) {
+                        KanbanTaskDragPreview(task: task, reduceMotion: reduceMotion)
+                            .position(drag.location)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .clipped()
+                .coordinateSpace(name: KanbanDrag.coordinateSpace)
+                .onPreferenceChange(KanbanColumnFrames.self) { columnFrames = $0 }
                 .onChange(of: focusedTaskID) { taskID in
                     guard let taskID else { return }
-                    proxy.scrollTo(taskID, anchor: .center)
+                    proxy.scrollTo(taskID)
                 }
             }
             .onChange(of: taskIDs) { ids in
@@ -255,12 +268,13 @@ struct TaskKanbanView: View {
     /// One lane, built in its own scope so the board body stays type-checkable
     /// with the extra notes plumbing.
     private func column(for status: TaskStatus, in geometry: GeometryProxy) -> some View {
-        KanbanColumnView(
+        let viewport = CGRect(origin: .zero, size: geometry.size)
+        return KanbanColumnView(
             status: status,
             tasks: tasks.filter { $0.status == status },
-            allTasks: tasks,
             focusedTaskID: focusedTaskID,
-            draggedTaskID: draggedTaskID,
+            dragState: $drag,
+            isActiveDropTarget: drag?.destination(in: columnFrames, viewport: viewport, tasks: tasks) == status,
             minimumHeight: max(geometry.size.height - 4, 250),
             availableTargets: model.availableTargets,
             isNotesEditing: { task in notesEditingTaskID == task.id },
@@ -274,16 +288,12 @@ struct TaskKanbanView: View {
                 commandRouter.updateNotesEditingFocus(isFocused)
             },
             onFocus: onFocusTask,
-            onDragBegan: { draggedTaskID = $0 },
-            onDragFinished: { draggedTaskID = nil },
-            onStatus: { task, target in
-                guard model.availableTargets(for: task).contains(target) else {
-                    return false
-                }
-                model.setStatus(task, to: target)
-                onFocusTask(task.id)
-                return true
+            onDrop: { completedDrag in
+                guard let target = completedDrag.destination(in: columnFrames, viewport: viewport, tasks: model.activeTasks),
+                      let task = model.activeTasks.first(where: { $0.id == completedDrag.taskID }) else { return }
+                move(task, to: target)
             },
+            onStatus: move,
             onPin: { task, pinned in
                 model.setPinned(task, pinned)
             },
@@ -292,6 +302,18 @@ struct TaskKanbanView: View {
                 model.delete(task)
             }
         )
+        .background {
+            GeometryReader { lane in
+                Color.clear.preference(key: KanbanColumnFrames.self,
+                                       value: [status: lane.frame(in: .named(KanbanDrag.coordinateSpace))])
+            }
+        }
+    }
+
+    private func move(_ task: TaskItem, to target: TaskStatus) {
+        guard model.availableTargets(for: task).contains(target) else { return }
+        model.setStatus(task, to: target)
+        onFocusTask(task.id)
     }
 
     private var taskIDs: [UUID] {
@@ -402,28 +424,7 @@ struct ArchiveTaskView: View {
     let onDelete: (TaskItem) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Archive")
-                        .font(.system(size: 17, weight: .semibold))
-                    Text("Restore anything you still need.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(BCTaskTheme.textSecondary)
-                }
-                Spacer()
-                Text("\(tasks.count)")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(BCTaskTheme.textSecondary)
-                    .monospacedDigit()
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(BCTaskTheme.surfaceRaised, in: Capsule())
-                    .accessibilityLabel("\(tasks.count) archived tasks")
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 15)
-
+        Group {
             if tasks.isEmpty {
                 EmptyTaskStateView(
                     symbol: "archivebox",
@@ -445,7 +446,7 @@ struct ArchiveTaskView: View {
                             )
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 20)
                     .padding(.bottom, 14)
                 }
             }
@@ -471,16 +472,12 @@ struct TaskListRowView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 11) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(BCTaskTheme.statusColor(task.status))
-                .frame(width: 3, height: 30)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text(task.title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(BCTaskTheme.textPrimary)
+                    .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -501,8 +498,6 @@ struct TaskListRowView: View {
             }
             .frame(minWidth: 130, maxWidth: .infinity, alignment: .leading)
 
-            TaskStatusBadge(status: task.status)
-
             TaskStatusMenu(
                 taskTitle: task.title,
                 currentStatus: task.status,
@@ -520,32 +515,15 @@ struct TaskListRowView: View {
                 onPin(!task.isPinned)
             }
 
-            TaskDeleteButton {
-                onDelete()
-            }
+            TaskActionsMenu(task: task, onDelete: onDelete)
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 6)
-        .padding(.vertical, 9)
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .padding(.vertical, 10)
         .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(
-                    isFocused
-                        ? BCTaskTheme.accent.opacity(0.075)
-                        : (isHovering ? BCTaskTheme.surfaceHover : BCTaskTheme.surface)
-                )
+            TaskCardSurface(isFocused: isFocused, isHovering: isHovering)
         }
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(
-                    isFocused
-                        ? BCTaskTheme.accent.opacity(0.78)
-                        : (task.isPinned ? BCTaskTheme.accent.opacity(0.18) : BCTaskTheme.hairline),
-                    lineWidth: isFocused ? 1.5 : 1
-                )
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .onTapGesture(perform: onFocus)
+        .simultaneousGesture(TapGesture().onEnded { onFocus() })
         .onHover { hovering in
             isHovering = hovering
         }
@@ -553,24 +531,6 @@ struct TaskListRowView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(task.title)
         .accessibilityValue(isFocused ? "Focused, \(task.status.displayName)" : task.status.displayName)
-    }
-}
-
-private struct TaskStatusBadge: View {
-    let status: TaskStatus
-
-    var body: some View {
-        Label(status.displayName, systemImage: status.selectedSymbolName)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(BCTaskTheme.statusColor(status))
-            .padding(.horizontal, 9)
-            .frame(minHeight: 28)
-            .background(BCTaskTheme.statusColor(status).opacity(0.10), in: Capsule())
-            .overlay {
-                Capsule()
-                    .stroke(BCTaskTheme.statusColor(status).opacity(0.20), lineWidth: 1)
-            }
-            .accessibilityLabel("Status: \(status.displayName)")
     }
 }
 
@@ -597,27 +557,35 @@ private struct TaskStatusMenu: View {
                 }
             }
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(BCTaskTheme.textSecondary)
-                .frame(width: 40, height: 40)
-                .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            Label(currentStatus.displayName, systemImage: currentStatus.symbolName)
         }
         .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        .menuIndicator(.visible)
         .fixedSize()
+        .padding(.horizontal, 8)
+        .frame(minHeight: 28)
+        .background(BCTaskTheme.statusColor(currentStatus).opacity(0.12), in: Capsule())
         .help("Change status")
         .accessibilityLabel("Change status for \(taskTitle)")
+        .accessibilityValue(currentStatus.displayName)
         .accessibilityHint("Opens Todo, Doing, and Done actions.")
+    }
+}
+
+private struct KanbanColumnFrames: PreferenceKey {
+    static var defaultValue: [TaskStatus: CGRect] { [:] }
+
+    static func reduce(value: inout [TaskStatus: CGRect], nextValue: () -> [TaskStatus: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
     }
 }
 
 private struct KanbanColumnView: View {
     let status: TaskStatus
     let tasks: [TaskItem]
-    let allTasks: [TaskItem]
     let focusedTaskID: UUID?
-    let draggedTaskID: UUID?
+    let dragState: GestureState<KanbanDrag?>
+    let isActiveDropTarget: Bool
     let minimumHeight: CGFloat
     let availableTargets: (TaskItem) -> [TaskStatus]
     let isNotesEditing: (TaskItem) -> Bool
@@ -626,22 +594,12 @@ private struct KanbanColumnView: View {
     let onCommitNotes: (TaskItem, String) -> Bool
     let onNotesEditingFocus: (TaskItem, Bool) -> Void
     let onFocus: (UUID) -> Void
-    let onDragBegan: (UUID) -> Void
-    let onDragFinished: () -> Void
-    let onStatus: (TaskItem, TaskStatus) -> Bool
+    let onDrop: (KanbanDrag) -> Void
+    let onStatus: (TaskItem, TaskStatus) -> Void
     let onPin: (TaskItem, Bool) -> Void
     let onDelete: (TaskItem) -> Void
 
-    @State private var isDropTargeted = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var isActiveDropTarget: Bool {
-        guard isDropTargeted,
-              let draggedTaskID,
-              let source = allTasks.first(where: { $0.id == draggedTaskID })
-        else { return false }
-        return source.status != status
-    }
 
     var body: some View {
         VStack(spacing: 9) {
@@ -716,22 +674,6 @@ private struct KanbanColumnView: View {
             radius: 14
         )
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isActiveDropTarget)
-        .onDrop(
-            of: [KanbanTaskDragPayload.typeIdentifier],
-            delegate: KanbanColumnDropDelegate(
-                targetStatus: status,
-                allTasks: allTasks,
-                draggedTaskID: draggedTaskID,
-                isTargeted: $isDropTargeted,
-                onMove: { move in
-                    guard let task = allTasks.first(where: { $0.id == move.taskID }) else {
-                        return false
-                    }
-                    return onStatus(task, move.targetStatus)
-                },
-                onFinish: onDragFinished
-            )
-        )
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(status.displayName), \(tasks.count) tasks")
         .accessibilityHint("Drop a Kanban card here to move it to \(status.displayName).")
@@ -751,10 +693,9 @@ private struct KanbanColumnView: View {
                 return onCommitNotes(task, text)
             },
             onNotesEditingFocus: { isFocused in onNotesEditingFocus(task, isFocused) },
-            onDragBegan: { onDragBegan(task.id) },
-            onStatus: { target in
-                _ = onStatus(task, target)
-            },
+            dragState: dragState,
+            onDrop: onDrop,
+            onStatus: { onStatus(task, $0) },
             onPin: { onPin(task, $0) },
             onDelete: { onDelete(task) }
         )
@@ -779,7 +720,8 @@ private struct KanbanTaskCardView: View {
     let onToggleNotes: () -> Void
     let onCommitNotes: (String) -> Bool
     let onNotesEditingFocus: (Bool) -> Void
-    let onDragBegan: () -> Void
+    let dragState: GestureState<KanbanDrag?>
+    let onDrop: (KanbanDrag) -> Void
     let onStatus: (TaskStatus) -> Void
     let onPin: (Bool) -> Void
     let onDelete: () -> Void
@@ -789,11 +731,15 @@ private struct KanbanTaskCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            dragBody
+            Text(task.title)
+                .font(.system(size: 14, weight: .semibold))
+                .textSelection(.enabled)
+                .lineLimit(5)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-            // The editor deliberately lives outside the `.onDrag` subtree so a
-            // focused TextEditor keeps its own mouse/selection handling while
-            // the card body above it stays draggable.
+            TaskTimingLabel(task: task)
+
             if isNotesEditing {
                 TaskNotesEditor(
                     taskTitle: task.title,
@@ -804,30 +750,24 @@ private struct KanbanTaskCardView: View {
                     onEditingFocusChanged: onNotesEditingFocus
                 )
                 .transition(.opacity)
+            } else if TaskNotes.hasContent(task.notes) {
+                TaskNotesPreview(notes: task.notes, lineLimit: 2)
+            }
+
+            HStack(spacing: 4) {
+                TaskStatusMenu(taskTitle: task.title, currentStatus: task.status,
+                               availableTargets: availableTargets, onSelect: onStatus)
+                Spacer(minLength: 0)
+                dragHandle
+                TaskActionsMenu(task: task, isNotesEditing: isNotesEditing, onToggleNotes: onToggleNotes,
+                                onTogglePin: { onPin(!task.isPinned) }, onDelete: onDelete)
             }
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 5)
-        .padding(.vertical, 8)
+        .padding(10)
         .background {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(
-                    isFocused
-                        ? BCTaskTheme.accent.opacity(0.075)
-                        : (isHovering ? BCTaskTheme.surfaceHover : BCTaskTheme.surfaceRaised)
-                )
+            TaskCardSurface(isFocused: isFocused, isHovering: isHovering)
         }
-        .overlay {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .stroke(
-                    isFocused
-                        ? BCTaskTheme.accent.opacity(0.82)
-                        : (task.isPinned ? BCTaskTheme.accent.opacity(0.22) : BCTaskTheme.hairline),
-                    lineWidth: isFocused ? 1.5 : 1
-                )
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .onTapGesture(perform: onFocus)
+        .simultaneousGesture(TapGesture().onEnded { onFocus() })
         .onHover { hovering in
             isHovering = hovering
         }
@@ -836,58 +776,26 @@ private struct KanbanTaskCardView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(task.title)
         .accessibilityValue(isFocused ? "Focused, \(task.status.displayName)" : task.status.displayName)
-        .accessibilityHint("Drag to another Kanban column to change status. Status buttons remain available.")
+        .accessibilityHint("Use the drag handle or the status menu to move this task.")
     }
 
-    /// Card content that carries the drag payload.
-    private var dragBody: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .top, spacing: 5) {
-                Text(task.title)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(BCTaskTheme.textPrimary)
-                    .lineLimit(5)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                TaskPinButton(isPinned: task.isPinned) {
-                    onPin(!task.isPinned)
-                }
-
-                TaskDeleteButton {
-                    onDelete()
-                }
-            }
-
-            TaskTimingLabel(task: task)
-
-            if !isNotesEditing && TaskNotes.hasContent(task.notes) {
-                TaskNotesPreview(notes: task.notes, lineLimit: 2)
-            }
-
-            HStack(spacing: 5) {
-                TaskStatusControl(
-                    task: task,
-                    availableTargets: availableTargets,
-                    compact: true,
-                    onSelect: onStatus
-                )
-
-                Spacer(minLength: 4)
-
-                TaskNoteButton(
-                    hasNotes: TaskNotes.hasContent(task.notes),
-                    isEditing: isNotesEditing,
-                    action: onToggleNotes
-                )
-            }
-        }
-        .onDrag {
-            onDragBegan()
-            return KanbanTaskDragPayload(taskID: task.id).itemProvider()
-        } preview: {
-            KanbanTaskDragPreview(task: task, reduceMotion: reduceMotion)
-        }
+    private var dragHandle: some View {
+        Image(systemName: "line.3.horizontal")
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(BCTaskTheme.textSecondary)
+            .frame(width: 28, height: 30)
+            .contentShape(Rectangle())
+            .help("Drag task to another column")
+            .accessibilityLabel("Drag \(task.title)")
+            .gesture(
+                DragGesture(minimumDistance: 4, coordinateSpace: .named(KanbanDrag.coordinateSpace))
+                    .updating(dragState) { value, state, _ in
+                        state = KanbanDrag(taskID: task.id, location: value.location)
+                    }
+                    .onEnded { value in
+                        onDrop(KanbanDrag(taskID: task.id, location: value.location))
+                    }
+            )
     }
 }
 
@@ -921,67 +829,6 @@ private struct KanbanTaskDragPreview: View {
     }
 }
 
-private struct KanbanColumnDropDelegate: DropDelegate {
-    let targetStatus: TaskStatus
-    let allTasks: [TaskItem]
-    let draggedTaskID: UUID?
-    @Binding var isTargeted: Bool
-    let onMove: (KanbanStatusMove) -> Bool
-    let onFinish: () -> Void
-
-    private var currentStatuses: [UUID: TaskStatus] {
-        Dictionary(uniqueKeysWithValues: allTasks.map { ($0.id, $0.status) })
-    }
-
-    private func provider(from info: DropInfo) -> NSItemProvider? {
-        info.itemProviders(for: [KanbanTaskDragPayload.typeIdentifier]).first
-    }
-
-    private func canAccept(_ info: DropInfo) -> Bool {
-        guard provider(from: info) != nil,
-              let draggedTaskID,
-              let sourceStatus = currentStatuses[draggedTaskID]
-        else { return false }
-        return sourceStatus != targetStatus
-    }
-
-    func validateDrop(info: DropInfo) -> Bool {
-        canAccept(info)
-    }
-
-    func dropEntered(info: DropInfo) {
-        isTargeted = canAccept(info)
-    }
-
-    func dropExited(info: DropInfo) {
-        isTargeted = false
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: canAccept(info) ? .move : .cancel)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        defer {
-            isTargeted = false
-            onFinish()
-        }
-
-        guard canAccept(info),
-              let provider = provider(from: info),
-              let encodedPayload = provider.suggestedName,
-              let move = KanbanDropResolver.resolve(
-                encodedPayload: encodedPayload,
-                currentStatuses: currentStatuses,
-                targetStatus: targetStatus
-              ),
-              move.taskID == draggedTaskID
-        else { return false }
-
-        return onMove(move)
-    }
-}
-
 private struct ArchiveTaskRowView: View {
     let task: TaskItem
     let onRestore: () -> Void
@@ -997,7 +844,8 @@ private struct ArchiveTaskRowView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(task.title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 14, weight: .medium))
+                    .textSelection(.enabled)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                 if let archivedAt = task.archivedAt {
@@ -1005,10 +853,8 @@ private struct ArchiveTaskRowView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(BCTaskTheme.textTertiary)
                 }
-                // One quiet line of context: read-only, links still clickable,
-                // and never competing with Restore/Delete for width.
                 if TaskNotes.hasContent(task.notes) {
-                    TaskNotesPreview(notes: task.notes, lineLimit: 1, color: BCTaskTheme.textTertiary)
+                    TaskNotesPreview(notes: task.notes, lineLimit: 2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1023,21 +869,12 @@ private struct ArchiveTaskRowView: View {
             .accessibilityLabel("Restore \(task.title)")
             .accessibilityHint("Moves this task back to Todo.")
 
-            TaskDeleteButton {
-                onDelete()
-            }
-            .help("Delete from archive")
-            .accessibilityLabel("Delete \(task.title) from archive")
-            .accessibilityHint("Removes this archived task permanently. There is no undo.")
+            TaskActionsMenu(task: task, onDelete: onDelete)
         }
         .padding(.leading, 10)
         .padding(.trailing, 7)
         .padding(.vertical, 7)
-        .background(BCTaskTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(BCTaskTheme.hairline, lineWidth: 1)
-        }
+        .background { TaskCardSurface() }
         .accessibilityElement(children: .contain)
     }
 }
@@ -1045,7 +882,6 @@ private struct ArchiveTaskRowView: View {
 struct TaskStatusControl: View {
     let task: TaskItem
     let availableTargets: [TaskStatus]
-    let compact: Bool
     let onSelect: (TaskStatus) -> Void
 
     var body: some View {
@@ -1080,22 +916,15 @@ struct TaskStatusControl: View {
     }
 
     private func statusLabel(_ status: TaskStatus, selected: Bool) -> some View {
-        Group {
-            if compact {
-                Image(systemName: selected ? status.selectedSymbolName : status.symbolName)
-                    .font(.system(size: 13, weight: .semibold))
-            } else {
-                Label(status.displayName, systemImage: selected ? status.selectedSymbolName : status.symbolName)
-                    .font(.system(size: 10, weight: .semibold))
+        Label(status.displayName, systemImage: selected ? status.selectedSymbolName : status.symbolName)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(selected ? BCTaskTheme.statusColor(status) : BCTaskTheme.textSecondary)
+            .frame(minWidth: 55, minHeight: 40)
+            .background {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(selected ? BCTaskTheme.statusColor(status).opacity(0.12) : .clear)
             }
-        }
-        .foregroundStyle(selected ? BCTaskTheme.statusColor(status) : BCTaskTheme.textSecondary)
-        .frame(minWidth: compact ? 40 : 55, minHeight: 40)
-        .background {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(selected ? BCTaskTheme.statusColor(status).opacity(0.12) : .clear)
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
 
@@ -1119,17 +948,52 @@ struct TaskPinButton: View {
     }
 }
 
-struct TaskDeleteButton: View {
-    let action: () -> Void
+struct TaskActionsMenu: View {
+    let task: TaskItem
+    var isNotesEditing = false
+    var onToggleNotes: (() -> Void)? = nil
+    var onTogglePin: (() -> Void)? = nil
+    var onDelete: (() -> Void)? = nil
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: "trash")
+        Menu {
+            Button("Copy title") { copy(task.title) }
+            if TaskNotes.hasContent(task.notes) {
+                Button("Copy note") { copy(task.notes) }
+            }
+            if let onToggleNotes {
+                Button(isNotesEditing ? "Save note" : (TaskNotes.hasContent(task.notes) ? "Edit note" : "Add note"),
+                       action: onToggleNotes)
+            }
+            if let onTogglePin {
+                Button(action: onTogglePin) {
+                    Label(task.isPinned ? "Unpin from menu bar" : "Pin to menu bar",
+                          systemImage: task.isPinned ? "pin.slash" : "pin")
+                }
+            }
+            if let onDelete {
+                Divider()
+                Button(role: .destructive, action: onDelete) {
+                    Label("Delete task", systemImage: "trash")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(BCTaskTheme.textSecondary)
+                .frame(width: 40, height: 40)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(BCTaskIconButtonStyle(isActive: false))
-        .help("Delete task")
-        .accessibilityLabel("Delete task")
-        .accessibilityHint("Removes this task permanently. There is no undo.")
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("More task actions")
+        .accessibilityLabel("More actions for \(task.title)")
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 }
 
@@ -1157,17 +1021,15 @@ struct TaskTimingLabel: View {
     let task: TaskItem
 
     var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: task.status == .done ? "clock" : task.status.symbolName)
-                .accessibilityHidden(true)
-            if let deadline = TaskStore.archivalDeadline(of: task) {
+        if let deadline = TaskStore.archivalDeadline(of: task) {
+            HStack(spacing: 4) {
+                Image(systemName: "clock")
+                    .accessibilityHidden(true)
                 Text("Archives ") + Text(deadline, style: .relative)
-            } else {
-                Text(task.status == .doing ? "In progress" : "Ready")
             }
+            .font(.system(size: 11))
+            .foregroundStyle(BCTaskTheme.textSecondary)
         }
-        .font(.system(size: 10, weight: .medium))
-        .foregroundStyle(BCTaskTheme.statusColor(task.status))
     }
 }
 

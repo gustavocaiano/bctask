@@ -1,6 +1,9 @@
 # BCTask
 
-A lightweight native macOS menu-bar todo app with a dark/cyan interface.
+A native macOS menu-bar todo app with a translucent workspace that follows the
+Mac’s appearance. The controls use Liquid Glass on macOS 26+ with the current
+SDK, and native frosted material on earlier systems. Increase Contrast and
+Reduce Transparency give the workspace an opaque background.
 It lives in the menu bar, toggles a movable main surface on repeated menu-bar
 clicks, supports list and kanban views, keeps a free-form note (with
 automatically detected, clickable links) on every task, archives completed
@@ -12,11 +15,23 @@ a scrolling ticker in the menu bar.
 - macOS 13.0 or later
 - Apple Swift toolchain (developed and verified with Command Line Tools only;
   no full Xcode required)
-- No third-party dependencies
+- Swift Package Manager downloads the pinned Sparkle framework for app updates.
+
+## Download and update
+
+Download the universal BCTask zip from [GitHub Releases](https://github.com/gustavocaiano/bctask/releases/latest),
+unzip it, move BCTask.app to Applications and open it. For the first upgrade
+from a build without an updater, quit the old instance before replacing it.
+Task data stays in `~/Library/Application Support/BCTask/`.
+
+Right-click the BCTask checkmark in the menu bar and choose **Check for Updates…**.
+Sparkle checks the signed feed and offers to install a newer version and
+relaunch. Checks are manual by default. These builds are ad-hoc signed.
+macOS may require first-launch approval in System Settings → Privacy & Security.
 
 ## Build and test
 
-- `scripts/test.sh` — canonical test runner (136 Swift Testing tests). Bare
+- `scripts/test.sh` — canonical test runner. Bare
   `swift test` silently discovers zero tests on CLT-only machines because the
   Swift Testing framework lives outside the SDK; the script derives the needed
   framework/plugin paths from the active developer directory, passes them to
@@ -30,8 +45,7 @@ a scrolling ticker in the menu bar.
   each retry `CLT transport retry N/12`. A nonzero `swift test` status, a
   zero/nonpassing summary, or a complete summary missing a discovery canary
   fails immediately with no retry. A full-Xcode (or unknown) developer dir
-  runs exactly one attempt; that branch is unverified in this environment
-  (CLT-only host).
+  runs exactly one attempt. GitHub Actions uses full Xcode.
 - `swift build` — debug build.
 - `swift build -c release` — release build.
 
@@ -77,16 +91,16 @@ Behavior notes:
   "BCTask" as its accessibility label/tooltip, no visible title text next
   to the icon).
 
-Signing remains local **ad-hoc** (the environment has no distribution
-identity); the installed app runs on this machine but is not a
-distributably signed artifact.
+CI produces one ad-hoc signed bundle for Apple silicon and Intel. Update
+archives and the appcast are additionally signed with the project's Ed25519
+release key.
 
 ## Using BCTask
 
 - An image-only checkmark appears in the menu bar (its accessibility
   label and tooltip are "BCTask"). **Left-click** toggles the main task
   surface; **right-click** (or Control-click) opens a small menu with
-  Show/Hide and Quit. The app is menu-bar-only: no Dock icon, no app
+  Show/Hide, Check for Updates and Quit. The app is menu-bar-only: no Dock icon, no app
   switcher entry.
 - The main surface is one retained, movable, resizable window (minimum
   720×520, opening at 860×680). Its position and size persist between
@@ -105,25 +119,30 @@ distributably signed artifact.
   While shown, a card floats above other windows and stays visible across
   Spaces and full-screen apps. Pin state persists across launches.
   `Command-P` pins or unpins the focused task.
-- Any task (active or archived) can be deleted permanently with the trash
-  button on its row, or with `Command-Delete` for the focused task. Deletion
+- Select part of a task title or note with the pointer and press `Command-C`
+  to copy that exact text. The ellipsis menu also offers **Copy title** and
+  **Copy note**, including text clipped in previews. The status pill opens
+  the available moves.
+- Any task (active or archived) can be deleted permanently from its ellipsis
+  menu, or with `Command-Delete` for the focused active task. Deletion
   is immediate — there is no archive step and no undo. Deleting a pinned task
   also removes its ticker (and closes its card).
 - The pin now mirrors "currently in Doing": moving a task to Doing pins it
   automatically and its ticker appears; moving it to Todo or Done unpins it,
   and its ticker (with any open card) goes away. Manual pin/unpin (button or
   `Command-P`) still works and lasts until the task's next status change.
-- In Kanban, drag a card onto any part of another Todo, Doing, or Done column
+- In Kanban, the ellipsis menu also contains note editing and pinning.
+  Drag the three-line handle onto any part of another Todo, Doing, or Done column
   to change its status. Empty columns and the whitespace below cards are drop
   targets. Dragging never manually reorders cards within a column; the existing
-  most-recently-updated ordering remains authoritative. Status buttons and
-  menus remain available as non-drag alternatives.
+  most-recently-updated ordering remains authoritative. The status menu also
+  moves cards between columns.
 - Every task can carry a **note**: a free-form description where URLs
   (web links, mail addresses) are detected automatically and open in your
-  default browser when clicked. Click the note button (the note icon beside
-  the status controls in a row or card) to open the editor; click **Done** or
-  press `Escape` to save and close. Notes show as a clipped preview in the
-  list (3 lines), on Kanban cards (2 lines), in archive rows (1 line), and
+  default browser when clicked. Open the editor from the note button in the
+  list or pinned card, or from the ellipsis menu in Kanban. Click **Done**
+  or press `Escape` to save and close. Notes show as a clipped preview in the
+  list (3 lines), on Kanban cards (2 lines), in archive rows (2 lines), and
   scrollable in the pinned task's card — always with working links.
 - Notes commit only when the editor closes — typing never saves
   per keystroke, and closing an unchanged editor writes nothing, so the
@@ -175,16 +194,14 @@ distributably signed artifact.
 - `scripts/test.sh`, `scripts/make-app.sh`, `scripts/install-app.sh` —
   canonical test runner, bundle assembly, and user-local installer.
 
-## Known limitations
+## Publishing
 
-- Ad-hoc local signing only (see above).
-- On this CLT-only machine, the full-Xcode Swift Testing path is unverified;
-  tests run through `scripts/test.sh`.
-- Interactive menu-bar click behavior (left toggle / right menu) and pinned
-  card visibility across Spaces were validated by design and smoke launch,
-  not by UI automation. The pinned-task ticker's on-screen rendering (text
-  color against light and dark menu bars, vertical alignment, scroll motion)
-  is covered by unit tests of its geometry only. The notes editor's live
-  keyboard behavior (Escape interception via the hidden cancel action, focus
-  handoff while the main surface is not key) and rendered link styling
-  follow the same validation level pending a build with a full toolchain.
+Increase `CFBundleShortVersionString` and `CFBundleVersion` in
+`Support/Info.plist` for each release. After integration, push a matching
+`vX.Y.Z` tag. The macOS workflow tests, builds and exercises a signed upgrade,
+then publishes the universal zip and signed `appcast.xml` together in a
+GitHub Release. Installed apps read the latest release's feed.
+
+The tag job reads the GitHub Actions secret `SPARKLE_PRIVATE_KEY`.
+Its public counterpart is `SUPublicEDKey` in the bundle. Keep the original
+private key in secure backup storage for future updates.

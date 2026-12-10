@@ -33,15 +33,16 @@ struct PinnedTaskCardView: View {
                 // as well as in-card state swaps (storage lock, task
                 // unavailable) — every one of those would otherwise strand
                 // the draft in dying view state.
-                taskCard(task)
-                    .onDisappear { commitOpenPinnedNotes() }
+                ScrollView {
+                    taskCard(task)
+                }
+                .onDisappear { commitOpenPinnedNotes() }
             } else {
                 unavailableState
             }
         }
         .foregroundStyle(BCTaskTheme.textPrimary)
         .frame(minWidth: 300, idealWidth: 320, maxWidth: 360, minHeight: 210)
-        .preferredColorScheme(.dark)
     }
 
     private func storageLockedState(_ message: String) -> some View {
@@ -69,7 +70,7 @@ struct PinnedTaskCardView: View {
     }
 
     private func taskCard(_ task: TaskItem) -> some View {
-        VStack(alignment: .leading, spacing: 15) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 9) {
                 Label("Pinned to menu bar", systemImage: "pin.fill")
                     .font(.system(size: 11, weight: .semibold))
@@ -88,12 +89,14 @@ struct PinnedTaskCardView: View {
                     commitOpenPinnedNotes()
                     model.setPinned(task, !task.isPinned)
                 }
+                TaskActionsMenu(task: task)
             }
 
             VStack(alignment: .leading, spacing: 7) {
                 Text(task.title)
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(BCTaskTheme.textPrimary)
+                    .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 TaskTimingLabel(task: task)
@@ -106,7 +109,7 @@ struct PinnedTaskCardView: View {
             if isEditingNotes || TaskNotes.hasContent(task.notes) {
                 TaskNotesSectionView(
                     task: task,
-                    previewMaxHeight: 76,
+                    previewLineLimit: nil,
                     editorMinHeight: 56,
                     editorMaxHeight: 76,
                     isEditing: isEditingNotes,
@@ -134,7 +137,6 @@ struct PinnedTaskCardView: View {
                 TaskStatusControl(
                     task: task,
                     availableTargets: model.availableTargets(for: task),
-                    compact: false,
                     onSelect: { target in
                         // Todo/Done moves drop the pin, and store
                         // reconciliation then tears this panel down: commit
@@ -156,12 +158,6 @@ struct PinnedTaskCardView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(BCTaskTheme.surface.opacity(0.72))
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(BCTaskTheme.accent)
-                .frame(height: 2)
-        }
     }
 
     /// Note button in the header: commits and closes, or opens with a fresh

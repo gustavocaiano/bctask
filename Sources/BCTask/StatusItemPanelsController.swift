@@ -1,4 +1,5 @@
 import AppKit
+import Sparkle
 import SwiftUI
 import BCTaskCore
 import Combine
@@ -69,6 +70,7 @@ final class StatusItemPanelsController: NSObject, NSWindowDelegate, NSMenuDelega
 
     private let model: AppModel
     private let router: TaskCommandRouter
+    private let updater: SPUStandardUpdaterController?
 
     /// Retained for the app lifetime (NSStatusBar does not auto-retain).
     private var statusItem: NSStatusItem?
@@ -98,9 +100,10 @@ final class StatusItemPanelsController: NSObject, NSWindowDelegate, NSMenuDelega
 
     private let showHideItem = NSMenuItem(title: "Hide BCTask", action: #selector(toggleMainPanelAction), keyEquivalent: "")
 
-    init(model: AppModel, router: TaskCommandRouter) {
+    init(model: AppModel, router: TaskCommandRouter, updater: SPUStandardUpdaterController? = nil) {
         self.model = model
         self.router = router
+        self.updater = updater
         super.init()
     }
 
@@ -204,7 +207,7 @@ final class StatusItemPanelsController: NSObject, NSWindowDelegate, NSMenuDelega
     }
 
     /// Left-click toggles the retained main panel; right-click (or
-    /// Control-click) opens Show/Hide + Quit.
+    /// Control-click) opens the status menu.
     @objc private func statusItemClicked(_ sender: NSStatusBarButton) {
         if let event = NSApp.currentEvent,
            event.type == .rightMouseUp
@@ -231,6 +234,13 @@ final class StatusItemPanelsController: NSObject, NSWindowDelegate, NSMenuDelega
         menu.autoenablesItems = false
         showHideItem.target = self
         menu.addItem(showHideItem)
+        if let updater {
+            let check = NSMenuItem(title: "Check for Updates…",
+                                   action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+                                   keyEquivalent: "")
+            check.target = updater
+            menu.addItem(check)
+        }
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Quit BCTask", action: #selector(quitAction), keyEquivalent: "")
         quit.target = self
@@ -241,6 +251,9 @@ final class StatusItemPanelsController: NSObject, NSWindowDelegate, NSMenuDelega
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         showHideItem.title = mainPanel?.isVisible == true ? "Hide BCTask" : "Show BCTask"
+        if let updater {
+            menu.item(withTitle: "Check for Updates…")?.isEnabled = updater.updater.canCheckForUpdates
+        }
     }
 
     @objc private func toggleMainPanelAction() { toggleMainPanel() }
@@ -258,13 +271,14 @@ final class StatusItemPanelsController: NSObject, NSWindowDelegate, NSMenuDelega
             rootView: AppMenuSurfaceView(model: model, commandRouter: router)
         )
         mainContentController = content
-        let panel = NSPanel(
+        let panel = TaskPanel(
             contentRect: NSRect(origin: .zero, size: AppExperience.surfaceIdealSize),
-            styleMask: [.titled, .closable, .resizable],
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         panel.title = AppExperience.menuBarTitle
+        configureBackdrop(of: panel)
         panel.contentViewController = content
         panel.contentMinSize = AppExperience.surfaceMinimumSize
         panel.hidesOnDeactivate = false
@@ -494,13 +508,14 @@ final class StatusItemPanelsController: NSObject, NSWindowDelegate, NSMenuDelega
     private func makePinnedCard(_ id: UUID) -> NSPanel? {
         guard let task = model.store.tasks.first(where: { $0.id == id }) else { return nil }
         let content = NSHostingController(rootView: PinnedTaskCardView(model: model, taskID: id))
-        let panel = NSPanel(
+        let panel = TaskPanel(
             contentRect: NSRect(origin: .zero, size: Self.pinnedPanelIdealSize),
-            styleMask: [.titled, .closable, .resizable, .nonactivatingPanel],
+            styleMask: [.titled, .closable, .resizable, .nonactivatingPanel, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         panel.title = task.title
+        configureBackdrop(of: panel)
         panel.contentViewController = content
         panel.isFloatingPanel = true
         panel.level = .floating
@@ -514,6 +529,13 @@ final class StatusItemPanelsController: NSObject, NSWindowDelegate, NSMenuDelega
         panel.delegate = self
         pinnedPanels[id] = PinnedPanelEntry(panel: panel, content: content)
         return panel
+    }
+
+    private func configureBackdrop(of panel: NSPanel) {
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.titlebarAppearsTransparent = true
+        panel.titlebarSeparatorStyle = .none
     }
 
     /// Every show drops the card below its ticker, wherever it was dragged
