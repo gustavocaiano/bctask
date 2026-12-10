@@ -2,55 +2,33 @@
   <title>BCTask</title>
   <defs>
     <path id="tile" d="M88 22h80c24 0 35 1 45 8 8 5 14 13 17 22 3 10 3 20 3 36v80c0 25-2 37-9 47-6 8-14 13-23 16-9 2-18 2-33 2H88c-25 0-37-2-47-9-8-6-13-14-16-23-2-9-2-18-2-33V88c0-25 2-37 9-47 6-8 14-13 23-16 9-3 18-3 33-3Z"/>
-    <clipPath id="surface"><use xlink:href="#tile"/></clipPath>
+    <rect id="back" x="58" y="65" width="139" height="110" rx="18"/>
     <rect id="front" x="59" y="91" width="145" height="105" rx="18"/>
-    <clipPath id="frontClip"><use xlink:href="#front"/></clipPath>
-    <linearGradient id="ceramic" x1="0%" y1="0%" x2="86%" y2="100%">
-      <stop stop-color="#fffefd"/><stop offset=".32" stop-color="#f4f4ff"/><stop offset=".7" stop-color="#e0e6f4"/><stop offset="1" stop-color="#c3d1e6"/>
-    </linearGradient>
-    <radialGradient id="cast" cx="60%" cy="74%" r="51%">
-      <stop stop-color="#9daed8" stop-opacity=".42"/><stop offset="1" stop-color="#adbbdb" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="back" x1="0%" y1="0%" x2="68%" y2="100%">
-      <stop stop-color="#b2b1ff"/><stop offset=".27" stop-color="#8589ed"/><stop offset=".65" stop-color="#5366c1"/><stop offset="1" stop-color="#324d8d"/>
-    </linearGradient>
-    <linearGradient id="glass" x1="0%" y1="0%" x2="86%" y2="100%">
-      <stop stop-color="#d9fffa" stop-opacity=".91"/><stop offset=".28" stop-color="#a4eae7" stop-opacity=".85"/><stop offset=".64" stop-color="#7ed9dd" stop-opacity=".86"/><stop offset="1" stop-color="#78b8cf" stop-opacity=".94"/>
-    </linearGradient>
-    <linearGradient id="edge" x1="8%" y1="0%" x2="70%" y2="100%">
-      <stop stop-color="#fff"/><stop offset=".38" stop-color="#ddffff" stop-opacity=".9"/><stop offset=".65" stop-color="#98d4e1"/><stop offset="1" stop-color="#e7fffc"/>
-    </linearGradient>
-    <linearGradient id="ink" x1="12%" y1="80%" x2="92%" y2="0%">
-      <stop stop-color="#164c70"/><stop offset=".52" stop-color="#174f7d"/><stop offset="1" stop-color="#2a669c"/>
-    </linearGradient>
-    <linearGradient id="rim" x1="8%" y1="0%" x2="75%" y2="100%">
-      <stop stop-color="#fff"/><stop offset=".46" stop-color="#dae0ee"/><stop offset="1" stop-color="#a1b3d2"/>
-    </linearGradient>
-    <filter id="shadow" x="-30%" y="-30%" width="170%" height="180%"><feGaussianBlur stdDeviation="3.4"/></filter>
-    <filter id="cardShadow" x="-35%" y="-35%" width="180%" height="190%"><feGaussianBlur stdDeviation="5"/></filter>
+    <path id="check" d="m96 143 23 21 44-49"/>
+    <clipPath id="insideTile"><use xlink:href="#tile"/></clipPath>
+    <filter id="shadow" x="-25%" y="-30%" width="150%" height="170%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
   </defs>
-  <use xlink:href="#tile" fill="#455372" opacity=".25" transform="translate(0 3.5)" filter="url(#shadow)"/>
-  <use xlink:href="#tile" fill="url(#ceramic)"/>
-  <g clip-path="url(#surface)">
-    <use xlink:href="#tile" fill="url(#cast)"/>
-    <use xlink:href="#tile" fill="none" stroke="url(#rim)" stroke-width="2.5"/>
+
+  <use xlink:href="#tile" fill="#000" opacity=".23" transform="translate(0 3)" filter="url(#shadow)"/>
+  <use xlink:href="#tile" fill="#191a1b"/>
+  <g clip-path="url(#insideTile)">
+    <use xlink:href="#tile" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="2.6"/>
+
     <g transform="rotate(-13 126 116)">
-      <rect x="58" y="65" width="139" height="110" rx="18" fill="#5b6d9e" opacity=".3" transform="translate(1 5)" filter="url(#cardShadow)"/>
-      <rect x="58" y="65" width="139" height="110" rx="18" fill="#54619d" transform="translate(0 2)"/>
-      <rect x="58" y="65" width="139" height="110" rx="18" fill="url(#back)" stroke="#d4d7ff" stroke-width="1.2"/>
-      <path d="M76 68H177" stroke="#f3f0ff" opacity=".65" stroke-width="1" fill="none" stroke-linecap="round"/>
+      <use xlink:href="#back" fill="#000" opacity=".42" transform="translate(0 3.5)" filter="url(#shadow)"/>
+      <use xlink:href="#back" fill="#525456" stroke="#fff" stroke-opacity=".19" stroke-width="1.4"/>
     </g>
+
     <g transform="rotate(5 131.5 143.5)">
-      <use xlink:href="#front" fill="#355b84" opacity=".43" transform="translate(0 6)" filter="url(#cardShadow)"/>
-      <use xlink:href="#front" fill="#6ba6c1" transform="translate(0 2.3)"/>
-      <use xlink:href="#front" fill="url(#glass)" stroke="url(#edge)" stroke-width="1.6"/>
-      <g clip-path="url(#frontClip)">
-        <path d="M42 133c27 11 103 13 174-31V82H41Z" fill="#f3ffff" opacity=".16"/>
-        <path d="M43 134c40 11 102 11 162-24" stroke="#f3ffff" stroke-width=".7" opacity=".35" fill="none"/>
-      </g>
-      <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="15">
-        <path d="m96 143 23 21 44-49" stroke="#e7ffff" opacity=".8" transform="translate(0 1.3)"/>
-        <path d="m96 143 23 21 44-49" stroke="url(#ink)"/>
+      <use xlink:href="#front" fill="#000" opacity=".58" transform="translate(0 4)" filter="url(#shadow)"/>
+      <use xlink:href="#front" fill="#242527" transform="translate(0 1.8)"/>
+      <use xlink:href="#front" fill="#363839" fill-opacity=".98" stroke="#fff" stroke-opacity=".27" stroke-width="1.5"/>
+      <path d="M60.5 109a16.5 16.5 0 0 1 16.5-16.5h95" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="1.1" stroke-linecap="round"/>
+      <g fill="none" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+        <use xlink:href="#check" stroke="#141515" transform="translate(0 1.3)"/>
+        <use xlink:href="#check" stroke="#66bba8"/>
       </g>
     </g>
   </g>
