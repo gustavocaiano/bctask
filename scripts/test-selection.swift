@@ -123,11 +123,15 @@ func click(_ point: CGPoint, count: Int64 = 1) {
 func drag(from start: CGPoint, to end: CGPoint) {
     mouse(.mouseMoved, start, clicks: 0)
     mouse(.leftMouseDown, start)
-    let delta = CGPoint(x: (end.x - start.x) / 8, y: (end.y - start.y) / 8)
-    for step in 1...8 {
+    Thread.sleep(forTimeInterval: 0.15)
+    let delta = CGPoint(x: (end.x - start.x) / 16, y: (end.y - start.y) / 16)
+    for step in 1...16 {
         let at = CGPoint(x: start.x + CGFloat(step) * delta.x, y: start.y + CGFloat(step) * delta.y)
         mouse(.leftMouseDragged, at, delta: delta)
+        if step == 4 { Thread.sleep(forTimeInterval: 0.3) }
     }
+    Thread.sleep(forTimeInterval: 0.45)
+    mouse(.leftMouseDragged, end)
     mouse(.leftMouseUp, end)
 }
 
@@ -164,10 +168,10 @@ func switchTo(_ label: String, in window: AXUIElement) throws {
     Thread.sleep(forTimeInterval: 0.3)
 }
 
-func captureWindow(_ name: String, pid: pid_t, into images: URL) throws {
+func captureWindow(_ name: String, pid: pid_t, layer: Int = 0, into images: URL) throws {
     let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
     guard let id = windows?.first(where: {
-        ($0[kCGWindowOwnerPID as String] as? Int32) == pid && ($0[kCGWindowLayer as String] as? Int) == 0
+        ($0[kCGWindowOwnerPID as String] as? Int32) == pid && ($0[kCGWindowLayer as String] as? Int) == layer
     })?[kCGWindowNumber as String] as? UInt32 else { throw Failure("No app window to capture") }
     let capture = Process()
     capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
@@ -220,7 +224,7 @@ func run() throws {
         let rect = try textFrame(window, title)
         let y = rect.minY + 8
         NSPasteboard.general.clearContents()
-        drag(from: CGPoint(x: rect.minX + 3, y: y), to: CGPoint(x: rect.minX + 47, y: y))
+        drag(from: CGPoint(x: rect.minX + 11, y: y), to: CGPoint(x: rect.minX + 54, y: y))
         key(8, command: true)
         let copied = (try? waitFor("selected range on pasteboard") {
             NSPasteboard.general.string(forType: .string).flatMap { $0.isEmpty ? nil : $0 }
@@ -288,6 +292,7 @@ func run() throws {
                 } != nil
             }
         }
+        try captureWindow("pinned", pid: pid, layer: Int(CGWindowLevelForKey(.floatingWindow)), into: images)
         try copyWord(pinned, in: card)
         try copyWord("Check keyboard navigation and contrast.", in: card)
     }

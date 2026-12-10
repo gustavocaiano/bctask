@@ -119,10 +119,6 @@ struct TaskNoteButton: View {
 struct TaskNotesSectionView: View {
     let task: TaskItem
     var previewLineLimit: Int? = 2
-    /// When set, the collapsed preview becomes scroll-bounded instead of
-    /// line-limited. Used by the pinned panel, which has no vertical room to
-    /// grow forever.
-    var previewMaxHeight: CGFloat? = nil
     var editorMinHeight: CGFloat = 72
     var editorMaxHeight: CGFloat = 108
     let isEditing: Bool
@@ -144,7 +140,6 @@ struct TaskNotesSectionView: View {
     init(
         task: TaskItem,
         previewLineLimit: Int? = 2,
-        previewMaxHeight: CGFloat? = nil,
         editorMinHeight: CGFloat = 72,
         editorMaxHeight: CGFloat = 108,
         isEditing: Bool,
@@ -154,7 +149,6 @@ struct TaskNotesSectionView: View {
     ) {
         self.task = task
         self.previewLineLimit = previewLineLimit
-        self.previewMaxHeight = previewMaxHeight
         self.editorMinHeight = editorMinHeight
         self.editorMaxHeight = editorMaxHeight
         self.isEditing = isEditing
@@ -176,24 +170,13 @@ struct TaskNotesSectionView: View {
                 )
                 .transition(.opacity)
             } else if TaskNotes.hasContent(task.notes) {
-                previewBlock
+                TaskNotesPreview(notes: task.notes, lineLimit: previewLineLimit)
                     .transition(.opacity)
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isEditing)
     }
 
-    @ViewBuilder private var previewBlock: some View {
-        if let previewMaxHeight {
-            ScrollView(.vertical) {
-                TaskNotesPreview(notes: task.notes, lineLimit: nil)
-                    .padding(.trailing, 4)
-            }
-            .frame(maxHeight: previewMaxHeight)
-        } else {
-            TaskNotesPreview(notes: task.notes, lineLimit: previewLineLimit)
-        }
-    }
 }
 
 /// Themed multiline notes editor with placeholder, an explicit Done action,

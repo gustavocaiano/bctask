@@ -501,8 +501,9 @@ struct TaskListRowView: View {
         .padding(.vertical, 10)
         .background {
             TaskCardSurface(isFocused: isFocused, isHovering: isHovering)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onFocus)
         }
-        .simultaneousGesture(TapGesture().onEnded { onFocus() })
         .onHover { hovering in
             isHovering = hovering
         }
@@ -728,15 +729,12 @@ private struct KanbanTaskCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .top, spacing: 4) {
-                Text(task.title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .textSelection(.enabled)
-                    .lineLimit(5)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                dragHandle
-            }
+            Text(task.title)
+                .font(.system(size: 14, weight: .semibold))
+                .textSelection(.enabled)
+                .lineLimit(5)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             TaskTimingLabel(task: task)
 
@@ -758,6 +756,7 @@ private struct KanbanTaskCardView: View {
                 TaskStatusMenu(taskTitle: task.title, currentStatus: task.status,
                                availableTargets: availableTargets, onSelect: onStatus)
                 Spacer(minLength: 0)
+                dragHandle
                 TaskNoteButton(hasNotes: TaskNotes.hasContent(task.notes),
                                isEditing: isNotesEditing, action: onToggleNotes)
                 TaskActionsMenu(task: task, onTogglePin: { onPin(!task.isPinned) }, onDelete: onDelete)
@@ -766,8 +765,9 @@ private struct KanbanTaskCardView: View {
         .padding(10)
         .background {
             TaskCardSurface(isFocused: isFocused, isHovering: isHovering)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onFocus)
         }
-        .simultaneousGesture(TapGesture().onEnded { onFocus() })
         .onHover { hovering in
             isHovering = hovering
         }
@@ -783,7 +783,7 @@ private struct KanbanTaskCardView: View {
         Image(systemName: "line.3.horizontal")
             .font(.system(size: 14, weight: .medium))
             .foregroundStyle(BCTaskTheme.textSecondary)
-            .frame(width: 32, height: 28)
+            .frame(width: 28, height: 30)
             .contentShape(Rectangle())
             .help("Drag task to another column")
             .accessibilityLabel("Drag \(task.title)")

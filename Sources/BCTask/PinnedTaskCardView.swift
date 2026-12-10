@@ -33,8 +33,10 @@ struct PinnedTaskCardView: View {
                 // as well as in-card state swaps (storage lock, task
                 // unavailable) — every one of those would otherwise strand
                 // the draft in dying view state.
-                taskCard(task)
-                    .onDisappear { commitOpenPinnedNotes() }
+                ScrollView {
+                    taskCard(task)
+                }
+                .onDisappear { commitOpenPinnedNotes() }
             } else {
                 unavailableState
             }
@@ -68,7 +70,7 @@ struct PinnedTaskCardView: View {
     }
 
     private func taskCard(_ task: TaskItem) -> some View {
-        VStack(alignment: .leading, spacing: 15) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 9) {
                 Label("Pinned to menu bar", systemImage: "pin.fill")
                     .font(.system(size: 11, weight: .semibold))
@@ -107,7 +109,7 @@ struct PinnedTaskCardView: View {
             if isEditingNotes || TaskNotes.hasContent(task.notes) {
                 TaskNotesSectionView(
                     task: task,
-                    previewMaxHeight: 76,
+                    previewLineLimit: nil,
                     editorMinHeight: 56,
                     editorMaxHeight: 76,
                     isEditing: isEditingNotes,

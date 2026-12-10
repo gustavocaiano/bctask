@@ -15,6 +15,9 @@ final class TaskPanel: NSPanel {
             let hit = root.hitTest(at)
             selectionTrace("mouse \(event.clickCount) hit \(String(describing: hit.map { type(of: $0) })) key \(isKeyWindow)")
         }
+        if [.leftMouseDragged, .leftMouseUp, .leftMouseDown].contains(event.type) {
+            selectionTrace("event \(event.type.rawValue) at \(event.locationInWindow) pointer \(NSEvent.mouseLocation) pressed \(NSEvent.pressedMouseButtons)")
+        }
         super.sendEvent(event)
     }
 
