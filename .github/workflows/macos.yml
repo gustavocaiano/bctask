@@ -1,0 +1,24 @@
+name: macOS
+on:
+  push:
+    branches: ['**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/test.sh --no-parallel
+      - run: scripts/make-app.sh release
+      - name: Exercise task selection in the running app
+        run: swift scripts/test-selection.swift .build/BCTask.app "$RUNNER_TEMP/BCTask-preview"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BCTask-preview
+          path: ${{ runner.temp }}/BCTask-preview/*.png
+          if-no-files-found: ignore
+          retention-days: 3
