@@ -18,18 +18,22 @@ func waitFor<T>(_ name: String, _ read: () -> T?) throws -> T {
     throw Failure("Timed out waiting for \(name)")
 }
 
+let eventSource = CGEventSource(stateID: .hidSystemState)
+
 func key(_ code: CGKeyCode, command: Bool = false) {
     for down in [true, false] {
-        let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
+        let event = CGEvent(keyboardEventSource: eventSource, virtualKey: code, keyDown: down)!
         event.flags = command ? .maskCommand : []
         event.post(tap: .cghidEventTap)
     }
     Thread.sleep(forTimeInterval: 0.15)
 }
 
-func mouse(_ type: CGEventType, _ at: CGPoint, clicks: Int64 = 1) {
-    let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: .left)!
+func mouse(_ type: CGEventType, _ at: CGPoint, clicks: Int64 = 1, delta: CGPoint = .zero) {
+    let event = CGEvent(mouseEventSource: eventSource, mouseType: type, mouseCursorPosition: at, mouseButton: .left)!
     event.setIntegerValueField(.mouseEventClickState, value: clicks)
+    event.setDoubleValueField(.mouseEventDeltaX, value: delta.x)
+    event.setDoubleValueField(.mouseEventDeltaY, value: delta.y)
     event.post(tap: .cghidEventTap)
     Thread.sleep(forTimeInterval: 0.08)
 }
@@ -119,9 +123,10 @@ func click(_ point: CGPoint, count: Int64 = 1) {
 func drag(from start: CGPoint, to end: CGPoint) {
     mouse(.mouseMoved, start, clicks: 0)
     mouse(.leftMouseDown, start)
+    let delta = CGPoint(x: (end.x - start.x) / 8, y: (end.y - start.y) / 8)
     for step in 1...8 {
-        let t = CGFloat(step) / 8
-        mouse(.leftMouseDragged, CGPoint(x: start.x + t * (end.x - start.x), y: start.y + t * (end.y - start.y)))
+        let at = CGPoint(x: start.x + CGFloat(step) * delta.x, y: start.y + CGFloat(step) * delta.y)
+        mouse(.leftMouseDragged, at, delta: delta)
     }
     mouse(.leftMouseUp, end)
 }
@@ -135,7 +140,9 @@ func copyWord(_ text: String, in window: AXUIElement) throws {
     click(point, count: 2)
     key(8, command: true)
     let expected = String(text.prefix(while: { !$0.isWhitespace }))
-    let copied = NSPasteboard.general.string(forType: .string)
+    let copied = try? waitFor("copy of " + expected) {
+        NSPasteboard.general.string(forType: .string).flatMap { $0 == expected ? $0 : nil }
+    }
     guard copied == expected else {
         let focused = attr(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute)
         if let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() {
@@ -208,8 +215,6 @@ func run() throws {
     check("list notes") { try copyWord(note, in: window) }
     try switchTo("Kanban", in: window)
     try captureWindow("kanban", pid: pid, into: images)
-    check("Kanban title") { try copyWord(title, in: window) }
-    check("Kanban notes") { try copyWord(note, in: window) }
     var selectedText: String?
     check("Kanban drag selection") {
         let rect = try textFrame(window, title)
@@ -217,7 +222,9 @@ func run() throws {
         NSPasteboard.general.clearContents()
         drag(from: CGPoint(x: rect.minX + 3, y: y), to: CGPoint(x: rect.minX + 47, y: y))
         key(8, command: true)
-        let copied = NSPasteboard.general.string(forType: .string) ?? ""
+        let copied = (try? waitFor("selected range on pasteboard") {
+            NSPasteboard.general.string(forType: .string).flatMap { $0.isEmpty ? nil : $0 }
+        }) ?? ""
         try captureWindow("selection", pid: pid, into: images)
         guard copied.count >= 4, title.contains(copied), copied != title else {
             throw Failure("Dragging across the Kanban title copied '\(copied)'")
@@ -229,6 +236,8 @@ func run() throws {
         print("Kanban drag copied '\(copied)'")
     }
 
+    check("Kanban title") { try copyWord(title, in: window) }
+    check("Kanban notes") { try copyWord(note, in: window) }
     check("Kanban card move") {
         let handle = try waitFor("card drag handle") {
             find(window) { labels($0).contains("Drag " + title) }.flatMap(frame)
@@ -248,6 +257,11 @@ func run() throws {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(copied, forType: .string)
         key(45, command: true)
+        _ = try waitFor("focus on task entry") {
+            guard let element = attr(ax, kAXFocusedUIElementAttribute) else { return nil as Bool? }
+            let focused = element as! AXUIElement
+            return attr(focused, kAXRoleAttribute) as? String == "AXTextField" ? true : nil
+        }
         key(9, command: true)
         key(36)
         _ = try waitFor("pasted task in the store") { storedTask(copied, in: taskFile) }

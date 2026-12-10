@@ -453,7 +453,11 @@ struct TaskListRowView: View {
     var body: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 5) {
-                TaskTitleView(title: task.title, size: 15, onFocus: onFocus)
+                Text(task.title)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(BCTaskTheme.textPrimary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 TaskTimingLabel(task: task)
@@ -497,9 +501,8 @@ struct TaskListRowView: View {
         .padding(.vertical, 10)
         .background {
             TaskCardSurface(isFocused: isFocused, isHovering: isHovering)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onFocus)
         }
+        .simultaneousGesture(TapGesture().onEnded { onFocus() })
         .onHover { hovering in
             isHovering = hovering
         }
@@ -726,7 +729,11 @@ private struct KanbanTaskCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .top, spacing: 4) {
-                TaskTitleView(title: task.title, size: 14, weight: .semibold, lineLimit: 5, onFocus: onFocus)
+                Text(task.title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .textSelection(.enabled)
+                    .lineLimit(5)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 dragHandle
             }
@@ -759,9 +766,8 @@ private struct KanbanTaskCardView: View {
         .padding(10)
         .background {
             TaskCardSurface(isFocused: isFocused, isHovering: isHovering)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onFocus)
         }
+        .simultaneousGesture(TapGesture().onEnded { onFocus() })
         .onHover { hovering in
             isHovering = hovering
         }
@@ -782,6 +788,7 @@ private struct KanbanTaskCardView: View {
             .help("Drag task to another column")
             .accessibilityLabel("Drag \(task.title)")
             .onDrag {
+                selectionTrace("handle began")
                 onDragBegan()
                 return KanbanTaskDragPayload(taskID: task.id).itemProvider()
             } preview: {
@@ -837,7 +844,8 @@ private struct KanbanColumnDropDelegate: DropDelegate {
     }
 
     private func canAccept(_ info: DropInfo) -> Bool {
-        guard provider(from: info) != nil,
+        selectionTrace("drop targeted \(info.hasItemsConforming(to: [KanbanTaskDragPayload.typeIdentifier])) internal \(draggedTaskID != nil) in \(targetStatus)")
+        guard info.hasItemsConforming(to: [KanbanTaskDragPayload.typeIdentifier]),
               let draggedTaskID,
               let sourceStatus = currentStatuses[draggedTaskID]
         else { return false }
@@ -866,6 +874,7 @@ private struct KanbanColumnDropDelegate: DropDelegate {
             onFinish()
         }
 
+        selectionTrace("drop completed with payload \(provider(from: info)?.suggestedName != nil)")
         guard canAccept(info),
               let provider = provider(from: info),
               let encodedPayload = provider.suggestedName,
@@ -895,7 +904,11 @@ private struct ArchiveTaskRowView: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
-                TaskTitleView(title: task.title, size: 14, lineLimit: 3)
+                Text(task.title)
+                    .font(.system(size: 14, weight: .medium))
+                    .textSelection(.enabled)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let archivedAt = task.archivedAt {
                     (Text("Archived ") + Text(archivedAt, style: .relative))
                         .font(.system(size: 11))

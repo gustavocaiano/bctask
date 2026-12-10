@@ -91,7 +91,11 @@ struct PinnedTaskCardView: View {
             }
 
             VStack(alignment: .leading, spacing: 7) {
-                TaskTitleView(title: task.title, size: 18, weight: .semibold)
+                Text(task.title)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(BCTaskTheme.textPrimary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 TaskTimingLabel(task: task)
             }
