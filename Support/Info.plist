@@ -34,17 +34,6 @@
 	<true/>
 	<key>SUEnableAutomaticChecks</key>
 	<false/>
-	<key>UTExportedTypeDeclarations</key>
-	<array>
-		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>com.bctask.task-id</string>
-			<key>UTTypeConformsTo</key>
-			<array><string>public.data</string></array>
-			<key>UTTypeDescription</key>
-			<string>BCTask task</string>
-		</dict>
-	</array>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

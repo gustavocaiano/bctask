@@ -139,9 +139,9 @@ release key.
   moves cards between columns.
 - Every task can carry a **note**: a free-form description where URLs
   (web links, mail addresses) are detected automatically and open in your
-  default browser when clicked. Click the note button (the note icon beside
-  the status controls in a row or card) to open the editor; click **Done** or
-  press `Escape` to save and close. Notes show as a clipped preview in the
+  default browser when clicked. Open the editor from the note button in the
+  list or pinned card, or from the ellipsis menu in Kanban. Click **Done**
+  or press `Escape` to save and close. Notes show as a clipped preview in the
   list (3 lines), on Kanban cards (2 lines), in archive rows (2 lines), and
   scrollable in the pinned task's card — always with working links.
 - Notes commit only when the editor closes — typing never saves

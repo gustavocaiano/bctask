@@ -210,7 +210,9 @@ struct TaskKanbanView: View {
     let focusedTaskID: UUID?
     let onFocusTask: (UUID) -> Void
 
-    @State private var draggedTaskID: UUID?
+    @GestureState private var drag: KanbanDrag?
+    @State private var columnFrames: [TaskStatus: CGRect] = [:]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// One open notes editor across the whole board (all three lanes), so
     /// expanding a card in another column closes the current editor.
@@ -233,6 +235,16 @@ struct TaskKanbanView: View {
                     .padding(.horizontal, 20)
                     .padding(.vertical, 2)
                 }
+                .overlay {
+                    if let drag, let task = tasks.first(where: { $0.id == drag.taskID }) {
+                        KanbanTaskDragPreview(task: task, reduceMotion: reduceMotion)
+                            .position(drag.location)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .clipped()
+                .coordinateSpace(name: KanbanDrag.coordinateSpace)
+                .onPreferenceChange(KanbanColumnFrames.self) { columnFrames = $0 }
                 .onChange(of: focusedTaskID) { taskID in
                     guard let taskID else { return }
                     proxy.scrollTo(taskID)
@@ -256,12 +268,13 @@ struct TaskKanbanView: View {
     /// One lane, built in its own scope so the board body stays type-checkable
     /// with the extra notes plumbing.
     private func column(for status: TaskStatus, in geometry: GeometryProxy) -> some View {
-        KanbanColumnView(
+        let viewport = CGRect(origin: .zero, size: geometry.size)
+        return KanbanColumnView(
             status: status,
             tasks: tasks.filter { $0.status == status },
-            allTasks: tasks,
             focusedTaskID: focusedTaskID,
-            draggedTaskID: draggedTaskID,
+            dragState: $drag,
+            isActiveDropTarget: drag?.destination(in: columnFrames, viewport: viewport, tasks: tasks) == status,
             minimumHeight: max(geometry.size.height - 4, 250),
             availableTargets: model.availableTargets,
             isNotesEditing: { task in notesEditingTaskID == task.id },
@@ -275,16 +288,12 @@ struct TaskKanbanView: View {
                 commandRouter.updateNotesEditingFocus(isFocused)
             },
             onFocus: onFocusTask,
-            onDragBegan: { draggedTaskID = $0 },
-            onDragFinished: { draggedTaskID = nil },
-            onStatus: { task, target in
-                guard model.availableTargets(for: task).contains(target) else {
-                    return false
-                }
-                model.setStatus(task, to: target)
-                onFocusTask(task.id)
-                return true
+            onDrop: { completedDrag in
+                guard let target = completedDrag.destination(in: columnFrames, viewport: viewport, tasks: model.activeTasks),
+                      let task = model.activeTasks.first(where: { $0.id == completedDrag.taskID }) else { return }
+                move(task, to: target)
             },
+            onStatus: move,
             onPin: { task, pinned in
                 model.setPinned(task, pinned)
             },
@@ -293,6 +302,18 @@ struct TaskKanbanView: View {
                 model.delete(task)
             }
         )
+        .background {
+            GeometryReader { lane in
+                Color.clear.preference(key: KanbanColumnFrames.self,
+                                       value: [status: lane.frame(in: .named(KanbanDrag.coordinateSpace))])
+            }
+        }
+    }
+
+    private func move(_ task: TaskItem, to target: TaskStatus) {
+        guard model.availableTargets(for: task).contains(target) else { return }
+        model.setStatus(task, to: target)
+        onFocusTask(task.id)
     }
 
     private var taskIDs: [UUID] {
@@ -551,12 +572,20 @@ private struct TaskStatusMenu: View {
     }
 }
 
+private struct KanbanColumnFrames: PreferenceKey {
+    static var defaultValue: [TaskStatus: CGRect] { [:] }
+
+    static func reduce(value: inout [TaskStatus: CGRect], nextValue: () -> [TaskStatus: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
 private struct KanbanColumnView: View {
     let status: TaskStatus
     let tasks: [TaskItem]
-    let allTasks: [TaskItem]
     let focusedTaskID: UUID?
-    let draggedTaskID: UUID?
+    let dragState: GestureState<KanbanDrag?>
+    let isActiveDropTarget: Bool
     let minimumHeight: CGFloat
     let availableTargets: (TaskItem) -> [TaskStatus]
     let isNotesEditing: (TaskItem) -> Bool
@@ -565,22 +594,12 @@ private struct KanbanColumnView: View {
     let onCommitNotes: (TaskItem, String) -> Bool
     let onNotesEditingFocus: (TaskItem, Bool) -> Void
     let onFocus: (UUID) -> Void
-    let onDragBegan: (UUID) -> Void
-    let onDragFinished: () -> Void
-    let onStatus: (TaskItem, TaskStatus) -> Bool
+    let onDrop: (KanbanDrag) -> Void
+    let onStatus: (TaskItem, TaskStatus) -> Void
     let onPin: (TaskItem, Bool) -> Void
     let onDelete: (TaskItem) -> Void
 
-    @State private var isDropTargeted = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var isActiveDropTarget: Bool {
-        guard isDropTargeted,
-              let draggedTaskID,
-              let source = allTasks.first(where: { $0.id == draggedTaskID })
-        else { return false }
-        return source.status != status
-    }
 
     var body: some View {
         VStack(spacing: 9) {
@@ -655,22 +674,6 @@ private struct KanbanColumnView: View {
             radius: 14
         )
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isActiveDropTarget)
-        .onDrop(
-            of: [KanbanTaskDragPayload.typeIdentifier],
-            delegate: KanbanColumnDropDelegate(
-                targetStatus: status,
-                allTasks: allTasks,
-                draggedTaskID: draggedTaskID,
-                isTargeted: $isDropTargeted,
-                onMove: { move in
-                    guard let task = allTasks.first(where: { $0.id == move.taskID }) else {
-                        return false
-                    }
-                    return onStatus(task, move.targetStatus)
-                },
-                onFinish: onDragFinished
-            )
-        )
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(status.displayName), \(tasks.count) tasks")
         .accessibilityHint("Drop a Kanban card here to move it to \(status.displayName).")
@@ -690,10 +693,9 @@ private struct KanbanColumnView: View {
                 return onCommitNotes(task, text)
             },
             onNotesEditingFocus: { isFocused in onNotesEditingFocus(task, isFocused) },
-            onDragBegan: { onDragBegan(task.id) },
-            onStatus: { target in
-                _ = onStatus(task, target)
-            },
+            dragState: dragState,
+            onDrop: onDrop,
+            onStatus: { onStatus(task, $0) },
             onPin: { onPin(task, $0) },
             onDelete: { onDelete(task) }
         )
@@ -718,7 +720,8 @@ private struct KanbanTaskCardView: View {
     let onToggleNotes: () -> Void
     let onCommitNotes: (String) -> Bool
     let onNotesEditingFocus: (Bool) -> Void
-    let onDragBegan: () -> Void
+    let dragState: GestureState<KanbanDrag?>
+    let onDrop: (KanbanDrag) -> Void
     let onStatus: (TaskStatus) -> Void
     let onPin: (Bool) -> Void
     let onDelete: () -> Void
@@ -784,12 +787,15 @@ private struct KanbanTaskCardView: View {
             .contentShape(Rectangle())
             .help("Drag task to another column")
             .accessibilityLabel("Drag \(task.title)")
-            .onDrag {
-                onDragBegan()
-                return KanbanTaskDragPayload(taskID: task.id).itemProvider()
-            } preview: {
-                KanbanTaskDragPreview(task: task, reduceMotion: reduceMotion)
-            }
+            .gesture(
+                DragGesture(minimumDistance: 4, coordinateSpace: .named(KanbanDrag.coordinateSpace))
+                    .updating(dragState) { value, state, _ in
+                        state = KanbanDrag(taskID: task.id, location: value.location)
+                    }
+                    .onEnded { value in
+                        onDrop(KanbanDrag(taskID: task.id, location: value.location))
+                    }
+            )
     }
 }
 
@@ -820,68 +826,6 @@ private struct KanbanTaskDragPreview: View {
         .opacity(0.94)
         .scaleEffect(reduceMotion ? 1 : 1.02)
         .accessibilityHidden(true)
-    }
-}
-
-private struct KanbanColumnDropDelegate: DropDelegate {
-    let targetStatus: TaskStatus
-    let allTasks: [TaskItem]
-    let draggedTaskID: UUID?
-    @Binding var isTargeted: Bool
-    let onMove: @MainActor @Sendable (KanbanStatusMove) -> Bool
-    let onFinish: () -> Void
-
-    private var currentStatuses: [UUID: TaskStatus] {
-        Dictionary(uniqueKeysWithValues: allTasks.map { ($0.id, $0.status) })
-    }
-
-    private func provider(from info: DropInfo) -> NSItemProvider? {
-        info.itemProviders(for: [KanbanTaskDragPayload.typeIdentifier]).first
-    }
-
-    private func canAccept(_ info: DropInfo) -> Bool {
-        guard info.hasItemsConforming(to: [KanbanTaskDragPayload.typeIdentifier]),
-              let draggedTaskID,
-              let sourceStatus = currentStatuses[draggedTaskID]
-        else { return false }
-        return sourceStatus != targetStatus
-    }
-
-    func validateDrop(info: DropInfo) -> Bool {
-        canAccept(info)
-    }
-
-    func dropEntered(info: DropInfo) {
-        isTargeted = canAccept(info)
-    }
-
-    func dropExited(info: DropInfo) {
-        isTargeted = false
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        // The drag transfers an identifier. The destination updates the
-        // existing task's status once the provider delivers that identifier.
-        DropProposal(operation: canAccept(info) ? .copy : .cancel)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        defer {
-            isTargeted = false
-            onFinish()
-        }
-
-        guard canAccept(info), let provider = provider(from: info), let draggedTaskID else { return false }
-        let statuses = currentStatuses
-        let target = targetStatus
-        let apply = onMove
-        provider.loadDataRepresentation(forTypeIdentifier: KanbanTaskDragPayload.typeIdentifier) { data, _ in
-            guard let data, let encoded = String(data: data, encoding: .utf8),
-                  let move = KanbanDropResolver.resolve(encodedPayload: encoded, currentStatuses: statuses, targetStatus: target),
-                  move.taskID == draggedTaskID else { return }
-            Task { @MainActor in _ = apply(move) }
-        }
-        return true
     }
 }
 
