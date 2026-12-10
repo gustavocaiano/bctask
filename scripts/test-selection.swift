@@ -68,7 +68,7 @@ func dumpTree(_ element: AXUIElement, depth: Int = 0) {
     for child in attr(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] { dumpTree(child, depth: depth + 1) }
 }
 
-func seedTasks() throws {
+func seedTasks() throws -> URL {
     let store = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                             appropriateFor: nil, create: true).appendingPathComponent("BCTask")
     try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
@@ -88,7 +88,16 @@ func seedTasks() throws {
         tasks.append(task)
     }
     let data = try JSONSerialization.data(withJSONObject: ["schemaVersion": 2, "tasks": tasks])
-    try data.write(to: store.appendingPathComponent("tasks.json"), options: .withoutOverwriting)
+    let url = store.appendingPathComponent("tasks.json")
+    try data.write(to: url, options: .withoutOverwriting)
+    return url
+}
+
+func storedTask(_ title: String, in file: URL) -> [String: Any]? {
+    guard let data = try? Data(contentsOf: file),
+          let document = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let tasks = document["tasks"] as? [[String: Any]] else { return nil }
+    return tasks.first { $0["title"] as? String == title }
 }
 
 func textFrame(_ window: AXUIElement, _ text: String) throws -> CGRect {
@@ -166,7 +175,7 @@ func run() throws {
     let app = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileURL
     let images = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
     try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
-    try seedTasks()
+    let taskFile = try seedTasks()
     let proc = Process()
     proc.executableURL = app.appendingPathComponent("Contents/MacOS/BCTask")
     try proc.run()
@@ -198,11 +207,31 @@ func run() throws {
         guard copied.count >= 4, title.hasPrefix(copied), copied != title else {
             throw Failure("Dragging across the Kanban title copied '\(copied)'")
         }
+        guard storedTask(title, in: taskFile)?["status"] as? String == "todo" else {
+            throw Failure("Selecting a title moved its card")
+        }
         try captureWindow("selection", pid: pid, into: images)
+
+        let handle = try waitFor("card drag handle") {
+            find(window) { labels($0).contains("Drag " + title) }.flatMap(frame)
+        }
+        let target = try waitFor("Doing column") {
+            find(window) { labels($0).contains { $0.hasPrefix("Doing, ") } }.flatMap(frame)
+        }
+        drag(from: CGPoint(x: handle.midX, y: handle.midY),
+             to: CGPoint(x: target.midX, y: min(target.maxY - 18, (frame(window)?.maxY ?? target.maxY) - 36)))
+        _ = try waitFor("card move to Doing") {
+            storedTask(title, in: taskFile)?["status"] as? String == "doing" ? true : nil
+        }
+        print("Moving the Kanban handle changed the persisted status to Doing")
+        // A system drag can own a separate drag pasteboard. Use the exact
+        // text observed above as the fixture for the entry's paste command.
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(copied, forType: .string)
         key(45, command: true) // Command-N
         key(9, command: true)  // Command-V
         key(36)                // Return
-        _ = try textFrame(window, copied)
+        _ = try waitFor("pasted task in the store") { storedTask(copied, in: taskFile) }
         print("Kanban drag copied '\(copied)' and pasted it into a new task")
 
         try switchTo("Archive", in: window)

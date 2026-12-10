@@ -728,19 +728,15 @@ private struct KanbanTaskCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 4) {
+            HStack(alignment: .top, spacing: 4) {
+                Text(task.title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .textSelection(.enabled)
+                    .lineLimit(5)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 dragHandle
-                Spacer()
-                TaskPinButton(isPinned: task.isPinned) { onPin(!task.isPinned) }
-                TaskActionsMenu(task: task, onDelete: onDelete)
             }
-
-            Text(task.title)
-                .font(.system(size: 14, weight: .semibold))
-                .textSelection(.enabled)
-                .lineLimit(5)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
 
             TaskTimingLabel(task: task)
 
@@ -758,12 +754,13 @@ private struct KanbanTaskCardView: View {
                 TaskNotesPreview(notes: task.notes, lineLimit: 2)
             }
 
-            HStack {
+            HStack(spacing: 4) {
                 TaskStatusMenu(taskTitle: task.title, currentStatus: task.status,
                                availableTargets: availableTargets, onSelect: onStatus)
                 Spacer(minLength: 0)
                 TaskNoteButton(hasNotes: TaskNotes.hasContent(task.notes),
                                isEditing: isNotesEditing, action: onToggleNotes)
+                TaskActionsMenu(task: task, onTogglePin: { onPin(!task.isPinned) }, onDelete: onDelete)
             }
         }
         .padding(10)
@@ -786,7 +783,7 @@ private struct KanbanTaskCardView: View {
         Image(systemName: "line.3.horizontal")
             .font(.system(size: 14, weight: .medium))
             .foregroundStyle(BCTaskTheme.textSecondary)
-            .frame(width: 40, height: 40)
+            .frame(width: 32, height: 28)
             .contentShape(Rectangle())
             .help("Drag task to another column")
             .accessibilityLabel("Drag \(task.title)")
@@ -1011,6 +1008,7 @@ struct TaskPinButton: View {
 
 struct TaskActionsMenu: View {
     let task: TaskItem
+    var onTogglePin: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
 
     var body: some View {
@@ -1018,6 +1016,12 @@ struct TaskActionsMenu: View {
             Button("Copy title") { copy(task.title) }
             if TaskNotes.hasContent(task.notes) {
                 Button("Copy note") { copy(task.notes) }
+            }
+            if let onTogglePin {
+                Button(action: onTogglePin) {
+                    Label(task.isPinned ? "Unpin from menu bar" : "Pin to menu bar",
+                          systemImage: task.isPinned ? "pin.slash" : "pin")
+                }
             }
             if let onDelete {
                 Divider()
