@@ -57,6 +57,40 @@ func frame(_ element: AXUIElement) -> CGRect? {
     return CGRect(origin: origin, size: size)
 }
 
+func labels(_ element: AXUIElement) -> [String] {
+    [kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute].compactMap { attr(element, $0) as? String }
+}
+
+func dumpTree(_ element: AXUIElement, depth: Int = 0) {
+    guard depth < 10 else { return }
+    print(String(repeating: " ", count: depth), attr(element, kAXRoleAttribute) ?? "?" as CFString,
+          labels(element), frame(element) ?? .zero)
+    for child in attr(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] { dumpTree(child, depth: depth + 1) }
+}
+
+func seedTasks() throws {
+    let store = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                            appropriateFor: nil, create: true).appendingPathComponent("BCTask")
+    try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
+    let now = Date().timeIntervalSince1970
+    var tasks: [[String: Any]] = []
+    for (index, item) in [
+        ("Review onboarding copy", "Confirm the empty state with Ana.", "todo"),
+        ("Polish the menu bar", "Check keyboard navigation and contrast.", "doing"),
+        ("Share the release notes", "The draft is ready for review.", "done"),
+        ("Archive project notes", "Keep the handover for reference.", "done")
+    ].enumerated() {
+        var task: [String: Any] = ["id": UUID().uuidString, "title": item.0, "notes": item.1,
+                                  "status": item.2, "createdAt": now - 9000, "updatedAt": now - Double(index),
+                                  "isPinned": item.2 == "doing"]
+        if item.2 == "done" { task["completedAt"] = index == 3 ? now - 7200 : now - 60 }
+        if index == 3 { task["archivedAt"] = now - 3600 }
+        tasks.append(task)
+    }
+    let data = try JSONSerialization.data(withJSONObject: ["schemaVersion": 2, "tasks": tasks])
+    try data.write(to: store.appendingPathComponent("tasks.json"), options: .withoutOverwriting)
+}
+
 func run() throws {
     guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true", CommandLine.arguments.count == 3 else {
         throw Failure("This test uses the clipboard and mouse of a disposable GitHub runner.")
@@ -64,6 +98,7 @@ func run() throws {
     let app = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileURL
     let images = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
     try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
+    try seedTasks()
     let proc = Process()
     proc.executableURL = app.appendingPathComponent("Contents/MacOS/BCTask")
     try proc.run()
@@ -72,28 +107,10 @@ func run() throws {
     let ax = AXUIElementCreateApplication(pid)
     print("AX trusted: \(AXIsProcessTrusted()); posting events: \(CGPreflightPostEventAccess())")
     let window = try waitFor("main window") { (attr(ax, kAXWindowsAttribute) as? [AXUIElement])?.first }
-    let title = "Review glass selection"
-    key(45, command: true) // Command-N
+    let title = "Review onboarding copy"
     let pasteboard = NSPasteboard.general
-    pasteboard.clearContents()
-    pasteboard.setString(title, forType: .string)
-    // Type the fixture without depending on the app's paste command.
-    for ch in title {
-        var chars = Array(String(ch).utf16)
-        let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)!
-        down.keyboardSetUnicodeString(stringLength: chars.count, unicodeString: &chars)
-        down.post(tap: .cghidEventTap)
-        CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false)?.post(tap: .cghidEventTap)
-    }
-    key(36) // Return
-    let titleFrame = try waitFor("created task title") {
-        find(window) { element in
-            let role = attr(element, kAXRoleAttribute) as? String
-            return (role == "AXStaticText" || role == "AXTextField" || role == "AXTextArea")
-                && ((attr(element, kAXValueAttribute) as? String) == title
-                 || (attr(element, kAXDescriptionAttribute) as? String) == title)
-        }.flatMap(frame)
-    }
+    Thread.sleep(forTimeInterval: 0.6)
+    dumpTree(window)
     let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
     if let id = windows?.first(where: {
         ($0[kCGWindowOwnerPID as String] as? Int32) == pid && ($0[kCGWindowLayer as String] as? Int) == 0
@@ -103,6 +120,13 @@ func run() throws {
         capture.arguments = ["-x", "-o", "-l", String(id), images.appendingPathComponent("list.png").path]
         try capture.run()
         capture.waitUntilExit()
+    }
+    let titleFrame = try waitFor("fixture title") {
+        find(window) { element in
+            let role = attr(element, kAXRoleAttribute) as? String
+            return ["AXStaticText", "AXTextField", "AXTextArea"].contains(role ?? "")
+                && labels(element).contains(title)
+        }.flatMap(frame)
     }
     // Double-click the first word of the title. A full-title copy also fails.
     let point = CGPoint(x: titleFrame.minX + 12, y: titleFrame.midY)
