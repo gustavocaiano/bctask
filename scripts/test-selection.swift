@@ -9,8 +9,8 @@ struct Failure: LocalizedError {
     var errorDescription: String? { message }
 }
 
-func waitFor<T>(_ name: String, _ read: () -> T?) throws -> T {
-    let deadline = Date().addingTimeInterval(10)
+func waitFor<T>(_ name: String, timeout: TimeInterval = 10, _ read: () -> T?) throws -> T {
+    let deadline = Date().addingTimeInterval(timeout)
     repeat {
         if let result = read() { return result }
         Thread.sleep(forTimeInterval: 0.1)
@@ -120,7 +120,7 @@ func click(_ point: CGPoint, count: Int64 = 1) {
     mouse(.leftMouseUp, point, clicks: count)
 }
 
-func drag(from start: CGPoint, to end: CGPoint) {
+func drag(from start: CGPoint, to end: CGPoint, hoverAtEnd: TimeInterval = 0.45) {
     mouse(.mouseMoved, start, clicks: 0)
     mouse(.leftMouseDown, start)
     Thread.sleep(forTimeInterval: 0.15)
@@ -130,7 +130,7 @@ func drag(from start: CGPoint, to end: CGPoint) {
         mouse(.leftMouseDragged, at, delta: delta)
         if step == 4 { Thread.sleep(forTimeInterval: 0.3) }
     }
-    Thread.sleep(forTimeInterval: 0.45)
+    Thread.sleep(forTimeInterval: hoverAtEnd)
     mouse(.leftMouseDragged, end)
     mouse(.leftMouseUp, end)
 }
@@ -168,10 +168,11 @@ func switchTo(_ label: String, in window: AXUIElement) throws {
     Thread.sleep(forTimeInterval: 0.3)
 }
 
-func captureWindow(_ name: String, pid: pid_t, layer: Int = 0, into images: URL) throws {
+func captureWindow(_ name: String, pid: pid_t, layer: Int = 0, title: String? = nil, into images: URL) throws {
     let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
     guard let id = windows?.first(where: {
         ($0[kCGWindowOwnerPID as String] as? Int32) == pid && ($0[kCGWindowLayer as String] as? Int) == layer
+            && (title == nil || $0[kCGWindowName as String] as? String == title)
     })?[kCGWindowNumber as String] as? UInt32 else { throw Failure("No app window to capture") }
     let capture = Process()
     capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
@@ -181,13 +182,46 @@ func captureWindow(_ name: String, pid: pid_t, layer: Int = 0, into images: URL)
     guard capture.terminationStatus == 0 else { throw Failure("Failed to capture \(name)") }
 }
 
+func installUsingFinder(_ app: URL, images: URL) throws -> URL {
+    let installed = URL(fileURLWithPath: "/Applications/BCTask.app")
+    guard ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted",
+          !FileManager.default.fileExists(atPath: installed.path) else {
+        throw Failure("Finder installation requires a fresh hosted runner.")
+    }
+    let volume = app.deletingLastPathComponent()
+    let title = volume.lastPathComponent
+    guard NSWorkspace.shared.open(volume),
+          let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else {
+        throw Failure("Could not open the disk image in Finder")
+    }
+    let ax = AXUIElementCreateApplication(finder.processIdentifier)
+    let window = try waitFor("Finder window for " + title, timeout: 30) {
+        (attr(ax, kAXWindowsAttribute) as? [AXUIElement])?.first { labels($0).contains(title) }
+    }
+    guard let rect = frame(window) else { throw Failure("Finder did not report the installer bounds") }
+    try captureWindow("installer", pid: finder.processIdentifier, title: title, into: images)
+
+    // Drop the left icon on the right icon, as a person following the arrow would.
+    let left = CGPoint(x: rect.minX + rect.width * 0.22, y: rect.midY)
+    let right = CGPoint(x: rect.minX + rect.width * 0.78, y: rect.midY)
+    drag(from: left, to: right, hoverAtEnd: 0.05)
+    _ = try waitFor("Finder to install BCTask in Applications", timeout: 30) {
+        FileManager.default.isExecutableFile(atPath: installed.appendingPathComponent("Contents/MacOS/BCTask").path) ? true : nil
+    }
+    print("Finder copied BCTask.app from the mounted installer to /Applications")
+    return installed
+}
+
 func run() throws {
-    guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true", CommandLine.arguments.count == 3 else {
+    let arguments = CommandLine.arguments
+    let install = arguments.count == 4 && arguments[3] == "--install-dmg"
+    guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true", arguments.count == 3 || install else {
         throw Failure("This test uses the clipboard and mouse of a disposable GitHub runner.")
     }
-    let app = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileURL
-    let images = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
+    let source = URL(fileURLWithPath: arguments[1]).standardizedFileURL
+    let images = URL(fileURLWithPath: arguments[2], isDirectory: true)
     try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
+    let app = install ? try installUsingFinder(source, images: images) : source
     let taskFile = try seedTasks()
     let proc = Process()
     proc.executableURL = app.appendingPathComponent("Contents/MacOS/BCTask")

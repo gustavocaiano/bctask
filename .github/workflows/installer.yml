@@ -1,0 +1,67 @@
+name: macOS installer
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.event.repository.private == false
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the release version
+        run: echo "BCTASK_VERSION=$(plutil -extract CFBundleShortVersionString raw Support/Info.plist)" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          name: BCTask
+          path: archive
+      - name: Fetch the published zip for this version
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "v$BCTASK_VERSION" --pattern "BCTask-$BCTASK_VERSION.zip" --dir archive
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Create the drag-to-install image
+        run: |
+          python -m pip install dmgbuild==2.0.0
+          ditto -x -k "archive/BCTask-$BCTASK_VERSION.zip" "$RUNNER_TEMP/source"
+          app="$RUNNER_TEMP/source/BCTask.app"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$BCTASK_VERSION"
+          test "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" = "$(plutil -extract CFBundleVersion raw Support/Info.plist)"
+          codesign --verify --deep --strict "$app"
+          mkdir installer
+          dmgbuild -s Support/dmg-settings.py -D "app=$app" BCTask "installer/BCTask-$BCTASK_VERSION.dmg"
+      - name: Install through Finder and exercise the installed app
+        run: |
+          dmg="installer/BCTask-$BCTASK_VERSION.dmg"
+          volume="$RUNNER_TEMP/BCTask"
+          hdiutil verify "$dmg"
+          mkdir "$volume"
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$volume" "$dmg"
+          trap 'hdiutil detach "$volume"' EXIT
+          test "$(readlink "$volume/Applications")" = /Applications
+          defaults write com.apple.universalaccess reduceTransparency -bool false
+          swift scripts/test-selection.swift "$volume/BCTask.app" "$RUNNER_TEMP/BCTask-preview" --install-dmg
+          diff -qr "$RUNNER_TEMP/source/BCTask.app" /Applications/BCTask.app
+          codesign --verify --deep --strict /Applications/BCTask.app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BCTask-preview
+          path: ${{ runner.temp }}/BCTask-preview/*.png
+          if-no-files-found: ignore
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BCTask-DMG
+          path: installer/*.dmg
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3

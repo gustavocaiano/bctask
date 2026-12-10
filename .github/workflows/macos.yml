@@ -19,17 +19,6 @@ jobs:
       - name: Assemble the universal app
         id: build
         run: BCTASK_UNIVERSAL=1 scripts/make-app.sh release
-      - name: Exercise task selection in the running app
-        run: |
-          defaults write com.apple.universalaccess reduceTransparency -bool false
-          swift scripts/test-selection.swift .build/BCTask.app "$RUNNER_TEMP/BCTask-preview"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: BCTask-preview
-          path: ${{ runner.temp }}/BCTask-preview/*.png
-          if-no-files-found: ignore
-          retention-days: 3
       - name: Package BCTask
         run: |
           version=$(plutil -extract CFBundleShortVersionString raw .build/BCTask.app/Contents/Info.plist)
@@ -51,8 +40,12 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  publish:
+  installer:
     needs: verify
+    uses: ./.github/workflows/installer.yml
+
+  publish:
+    needs: installer
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: macos-26
     timeout-minutes: 10
@@ -65,6 +58,10 @@ jobs:
         with:
           name: BCTask
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: BCTask-DMG
+          path: installer
       - run: swift package resolve
       - name: Check that the release advances installed apps
         env:
@@ -86,7 +83,7 @@ jobs:
             --ed-key-file - --maximum-deltas 0 \
             --download-url-prefix "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" dist
           test -s dist/appcast.xml
-      - name: Publish both assets together
+      - name: Publish the installer and signed update
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -98,5 +95,5 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "BCTask ${GITHUB_REF_NAME#v}" --generate-notes
           fi
-          gh release upload "$GITHUB_REF_NAME" dist/BCTask-*.zip dist/appcast.xml --clobber
+          gh release upload "$GITHUB_REF_NAME" installer/BCTask-*.dmg dist/BCTask-*.zip dist/appcast.xml --clobber
           gh release edit "$GITHUB_REF_NAME" --draft=false

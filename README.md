@@ -19,9 +19,10 @@ a scrolling ticker in the menu bar.
 
 ## Download and update
 
-Download the universal BCTask zip from [GitHub Releases](https://github.com/gustavocaiano/bctask/releases/latest),
-unzip it, move BCTask.app to Applications and open it. For the first upgrade
-from a build without an updater, quit the old instance before replacing it.
+Open the **BCTask .dmg** from [GitHub Releases](https://github.com/gustavocaiano/bctask/releases/latest).
+Drag BCTask onto the Applications folder in the installer window, eject the
+disk image and open BCTask from Applications. Quit an older running copy
+before replacing it. The download supports Apple silicon and Intel.
 Task data stays in `~/Library/Application Support/BCTask/`.
 
 Right-click the BCTask checkmark in the menu bar and choose **Check for Updates…**.
@@ -198,9 +199,15 @@ release key.
 
 Increase `CFBundleShortVersionString` and `CFBundleVersion` in
 `Support/Info.plist` for each release. After integration, push a matching
-`vX.Y.Z` tag. The macOS workflow tests, builds and exercises a signed upgrade,
-then publishes the universal zip and signed `appcast.xml` together in a
-GitHub Release. Installed apps read the latest release's feed.
+`vX.Y.Z` tag. CI tests the universal app, rehearses a signed upgrade and
+builds the Finder installer from the release zip. A hosted Mac mounts the
+DMG, drags the app into Applications and exercises the installed copy.
+The tag job publishes the DMG for first installs and the zip and signed
+`appcast.xml` for Sparkle updates.
+
+To package an existing release, manually run the **macOS installer** workflow
+on a ref with the matching app version. It reads the published zip and
+produces the verified **BCTask-DMG** artifact for attachment to that release.
 
 The tag job reads the GitHub Actions secret `SPARKLE_PRIVATE_KEY`.
 Its public counterpart is `SUPublicEDKey` in the bundle. Keep the original
