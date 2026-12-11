@@ -3,10 +3,10 @@ import SwiftUI
 import BCTaskCore
 
 enum BCTaskTheme {
-    static let canvas = Color(.sRGB, red: 18 / 255, green: 19 / 255, blue: 20 / 255)
-    static let surfaceRaised = Color(.sRGB, red: 33 / 255, green: 35 / 255, blue: 36 / 255)
-    static let selectedSegment = Color(white: 0.24)
-    static let surfaceHover = Color.primary.opacity(0.08)
+    static let canvas = Color.black
+    static let surfaceRaised = Color(.sRGB, red: 12 / 255, green: 13 / 255, blue: 14 / 255)
+    static let selectedSegment = Color(white: 0.17)
+    static let surfaceHover = Color.primary.opacity(0.06)
 
     // The muted teal checkmark in the app icon.
     static let accent = Color(.sRGB, red: 102 / 255, green: 187 / 255, blue: 168 / 255)
@@ -53,34 +53,12 @@ extension TaskStatus {
 }
 
 struct BCTaskBackground: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
-
     var body: some View {
-        ZStack {
-            if reduceTransparency || contrast == .increased {
-                BCTaskTheme.canvas
-            } else {
-                WindowBackdrop()
-                    .overlay { BCTaskTheme.canvas.opacity(0.97) }
-            }
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        BCTaskTheme.canvas
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
-}
-
-private struct WindowBackdrop: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .underWindowBackground
-        view.blendingMode = .behindWindow
-        view.state = .active
-        return view
-    }
-
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 /// A separate background keeps the material out of text and control hit testing.
@@ -98,7 +76,7 @@ struct ControlGlass: View {
                     .overlay { shape.strokeBorder(BCTaskTheme.hairlineStrong) }
             } else {
                 translucentSurface
-                    .overlay { shape.fill(BCTaskTheme.surfaceRaised.opacity(0.76)) }
+                    .overlay { shape.fill(BCTaskTheme.surfaceRaised.opacity(0.92)) }
                     .overlay { shape.strokeBorder(BCTaskTheme.hairline) }
             }
         }
@@ -122,12 +100,10 @@ struct ControlGlass: View {
 struct TaskCardSurface: View {
     var isFocused = false
     var isHovering = false
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        shape.fill(BCTaskTheme.surfaceRaised.opacity(reduceTransparency || contrast == .increased ? 1 : 0.96))
+        shape.fill(BCTaskTheme.surfaceRaised)
             .overlay {
                 shape.fill(isHovering ? BCTaskTheme.surfaceHover.opacity(0.4) : .clear)
             }

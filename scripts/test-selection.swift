@@ -182,7 +182,7 @@ func captureWindow(_ name: String, pid: pid_t, layer: Int = 0, title: String? = 
     guard capture.terminationStatus == 0 else { throw Failure("Failed to capture \(name)") }
 }
 
-func verifyGraphiteCanvas(in screenshot: URL) throws {
+func verifyBlackCanvas(in screenshot: URL) throws {
     guard let bitmap = NSBitmapImageRep(data: try Data(contentsOf: screenshot)) else {
         throw Failure("Could not read \(screenshot.lastPathComponent)")
     }
@@ -195,9 +195,8 @@ func verifyGraphiteCanvas(in screenshot: URL) throws {
                 throw Failure("Could not sample the panel at \(x), \(y)")
             }
             let brightest = max(color.redComponent, color.greenComponent, color.blueComponent)
-            let darkest = min(color.redComponent, color.greenComponent, color.blueComponent)
-            guard brightest < 0.20, brightest - darkest < 0.05, color.alphaComponent >= 0.92 else {
-                throw Failure("Expected near-opaque graphite at \(x), \(y), found \(color)")
+            guard brightest <= 1.0 / 255, color.alphaComponent >= 0.999 else {
+                throw Failure("Expected opaque black at \(x), \(y), found \(color)")
             }
         }
     }
@@ -354,8 +353,8 @@ func run() throws {
         try copyWord("Check keyboard navigation and contrast.", in: card)
     }
     for name in ["list", "kanban", "archive", "pinned"] {
-        check("\(name) graphite background") {
-            try verifyGraphiteCanvas(in: images.appendingPathComponent(name + ".png"))
+        check("\(name) opaque black background") {
+            try verifyBlackCanvas(in: images.appendingPathComponent(name + ".png"))
         }
     }
     if !failures.isEmpty {
