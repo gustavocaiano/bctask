@@ -558,13 +558,14 @@ private struct TaskStatusMenu: View {
             }
         } label: {
             Label(currentStatus.displayName, systemImage: currentStatus.symbolName)
+                .foregroundStyle(BCTaskTheme.statusColor(currentStatus))
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.visible)
         .fixedSize()
         .padding(.horizontal, 8)
         .frame(minHeight: 28)
-        .background(BCTaskTheme.statusColor(currentStatus).opacity(0.12), in: Capsule())
+        .background(BCTaskTheme.surfaceHover, in: Capsule())
         .help("Change status")
         .accessibilityLabel("Change status for \(taskTitle)")
         .accessibilityValue(currentStatus.displayName)
@@ -658,7 +659,7 @@ private struct KanbanColumnView: View {
         .frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .top)
         .background {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(BCTaskTheme.statusColor(status).opacity(isActiveDropTarget ? 0.11 : 0.035))
+                .fill(isActiveDropTarget ? BCTaskTheme.accent.opacity(0.07) : .white.opacity(0.025))
         }
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)

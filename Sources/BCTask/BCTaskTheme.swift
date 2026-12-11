@@ -3,11 +3,13 @@ import SwiftUI
 import BCTaskCore
 
 enum BCTaskTheme {
-    static let canvas = Color(nsColor: .windowBackgroundColor)
-    static let surfaceRaised = Color(nsColor: .controlBackgroundColor)
+    static let canvas = Color(.sRGB, red: 18 / 255, green: 19 / 255, blue: 20 / 255)
+    static let surfaceRaised = Color(.sRGB, red: 33 / 255, green: 35 / 255, blue: 36 / 255)
+    static let selectedSegment = Color(white: 0.24)
     static let surfaceHover = Color.primary.opacity(0.08)
 
-    static let accent = Color.accentColor
+    // The muted teal checkmark in the app icon.
+    static let accent = Color(.sRGB, red: 102 / 255, green: 187 / 255, blue: 168 / 255)
     static let danger = Color(nsColor: .systemRed)
 
     static let textPrimary = Color(nsColor: .labelColor)
@@ -18,9 +20,8 @@ enum BCTaskTheme {
 
     static func statusColor(_ status: TaskStatus) -> Color {
         switch status {
-        case .todo: textSecondary
-        case .doing: Color(nsColor: .systemIndigo)
-        case .done: Color(nsColor: .systemGreen)
+        case .todo, .done: textSecondary
+        case .doing: accent
         }
     }
 }
@@ -61,12 +62,8 @@ struct BCTaskBackground: View {
                 BCTaskTheme.canvas
             } else {
                 WindowBackdrop()
+                    .overlay { BCTaskTheme.canvas.opacity(0.97) }
             }
-            LinearGradient(
-                colors: [.teal.opacity(0.32), .blue.opacity(0.09), .indigo.opacity(0.24)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -101,6 +98,8 @@ struct ControlGlass: View {
                     .overlay { shape.strokeBorder(BCTaskTheme.hairlineStrong) }
             } else {
                 translucentSurface
+                    .overlay { shape.fill(BCTaskTheme.surfaceRaised.opacity(0.76)) }
+                    .overlay { shape.strokeBorder(BCTaskTheme.hairline) }
             }
         }
         .allowsHitTesting(false)
@@ -112,22 +111,11 @@ struct ControlGlass: View {
         if #available(macOS 26.0, *) {
             Color.clear.glassEffect(.regular, in: shape)
         } else {
-            frostedSurface
+            shape.fill(.regularMaterial)
         }
         #else
-        frostedSurface
-        #endif
-    }
-
-    private var frostedSurface: some View {
         shape.fill(.regularMaterial)
-            .overlay {
-                shape.strokeBorder(
-                    LinearGradient(colors: [.white.opacity(0.5), BCTaskTheme.hairline],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                )
-            }
-            .shadow(color: .black.opacity(0.10), radius: 5, y: 2)
+        #endif
     }
 }
 
@@ -139,9 +127,9 @@ struct TaskCardSurface: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        shape.fill(BCTaskTheme.surfaceRaised.opacity(reduceTransparency || contrast == .increased ? 1 : 0.62))
+        shape.fill(BCTaskTheme.surfaceRaised.opacity(reduceTransparency || contrast == .increased ? 1 : 0.96))
             .overlay {
-                shape.fill(isFocused ? BCTaskTheme.accent.opacity(0.09) : .clear)
+                shape.fill(isHovering ? BCTaskTheme.surfaceHover.opacity(0.4) : .clear)
             }
             .overlay {
                 shape.strokeBorder(isFocused ? BCTaskTheme.accent.opacity(0.68) : BCTaskTheme.hairline,
@@ -181,7 +169,7 @@ struct BCTaskButtonStyle: ButtonStyle {
                     .stroke(isFocused ? BCTaskTheme.accent : borderColor, lineWidth: isFocused ? 2 : 1)
             }
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .opacity(isEnabled ? 1 : 0.42)
+            .opacity(isEnabled ? 1 : 0.65)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
             .animation(
                 reduceMotion ? nil : .easeOut(duration: 0.12),
@@ -190,13 +178,14 @@ struct BCTaskButtonStyle: ButtonStyle {
     }
 
     private var foregroundColor: Color {
-        kind == .primary ? Color(nsColor: .alternateSelectedControlTextColor) : BCTaskTheme.textPrimary
+        guard isEnabled else { return BCTaskTheme.textSecondary }
+        return kind == .primary ? BCTaskTheme.accent : BCTaskTheme.textPrimary
     }
 
     private func backgroundColor(isPressed: Bool) -> Color {
         switch kind {
         case .primary:
-            return BCTaskTheme.accent.opacity(isPressed ? 0.82 : 1)
+            return isEnabled ? BCTaskTheme.accent.opacity(isPressed ? 0.22 : 0.12) : BCTaskTheme.surfaceHover
         case .secondary:
             return isPressed ? BCTaskTheme.surfaceHover : BCTaskTheme.surfaceRaised
         case .quiet:
@@ -206,7 +195,7 @@ struct BCTaskButtonStyle: ButtonStyle {
 
     private var borderColor: Color {
         switch kind {
-        case .primary: BCTaskTheme.accent.opacity(0.36)
+        case .primary: isEnabled ? BCTaskTheme.accent.opacity(0.36) : .clear
         case .secondary: BCTaskTheme.hairlineStrong
         case .quiet: .clear
         }

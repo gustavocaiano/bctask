@@ -1,9 +1,9 @@
 # BCTask
 
-A native macOS menu-bar todo app with a translucent workspace that follows the
-Mac’s appearance. The controls use Liquid Glass on macOS 26+ with the current
-SDK, and native frosted material on earlier systems. Increase Contrast and
-Reduce Transparency give the workspace an opaque background.
+A native macOS menu-bar todo app with near-opaque graphite panels and muted teal
+accents. The panels stay dark in either Mac appearance. The controls use Liquid
+Glass on macOS 26+ with the current SDK and native frosted material on earlier
+systems. Increase Contrast and Reduce Transparency give the panels an opaque background.
 It lives in the menu bar, toggles a movable main surface on repeated menu-bar
 clicks, supports list and kanban views, keeps a free-form note (with
 automatically detected, clickable links) on every task, archives completed

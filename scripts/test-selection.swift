@@ -182,6 +182,26 @@ func captureWindow(_ name: String, pid: pid_t, layer: Int = 0, title: String? = 
     guard capture.terminationStatus == 0 else { throw Failure("Failed to capture \(name)") }
 }
 
+func verifyGraphiteCanvas(in screenshot: URL) throws {
+    guard let bitmap = NSBitmapImageRep(data: try Data(contentsOf: screenshot)) else {
+        throw Failure("Could not read \(screenshot.lastPathComponent)")
+    }
+    // Sample the empty side margins that stay visible beside cards in every view.
+    let inset = bitmap.pixelsWide / 64
+    for x in [inset, bitmap.pixelsWide - 1 - inset] {
+        for y in [bitmap.pixelsHigh / 3, 2 * bitmap.pixelsHigh / 3] {
+            guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else {
+                throw Failure("Could not sample the panel at \(x), \(y)")
+            }
+            let brightest = max(color.redComponent, color.greenComponent, color.blueComponent)
+            let darkest = min(color.redComponent, color.greenComponent, color.blueComponent)
+            guard brightest < 0.20, brightest - darkest < 0.05, color.alphaComponent >= 0.92 else {
+                throw Failure("Expected near-opaque graphite at \(x), \(y), found \(color)")
+            }
+        }
+    }
+}
+
 func installUsingFinder(_ app: URL, images: URL) throws -> URL {
     let installed = URL(fileURLWithPath: "/Applications/BCTask.app")
     guard ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted",
@@ -331,6 +351,11 @@ func run() throws {
         try captureWindow("pinned", pid: pid, layer: Int(CGWindowLevelForKey(.floatingWindow)), into: images)
         try copyWord(pinned, in: card)
         try copyWord("Check keyboard navigation and contrast.", in: card)
+    }
+    for name in ["list", "kanban", "archive", "pinned"] {
+        check("\(name) graphite background") {
+            try verifyGraphiteCanvas(in: images.appendingPathComponent(name + ".png"))
+        }
     }
     if !failures.isEmpty {
         for item in attr(ax, kAXWindowsAttribute) as? [AXUIElement] ?? [] { dumpTree(item) }

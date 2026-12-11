@@ -42,6 +42,7 @@ struct PinnedTaskCardView: View {
             }
         }
         .foregroundStyle(BCTaskTheme.textPrimary)
+        .tint(BCTaskTheme.accent)
         .frame(minWidth: 300, idealWidth: 320, maxWidth: 360, minHeight: 210)
     }
 

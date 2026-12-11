@@ -532,6 +532,7 @@ final class StatusItemPanelsController: NSObject, NSWindowDelegate, NSMenuDelega
     }
 
     private func configureBackdrop(of panel: NSPanel) {
+        panel.appearance = NSAppearance(named: .darkAqua)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.titlebarAppearsTransparent = true

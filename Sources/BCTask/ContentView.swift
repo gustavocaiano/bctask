@@ -33,6 +33,7 @@ struct ContentView: View {
             }
         }
         .foregroundStyle(BCTaskTheme.textPrimary)
+        .tint(BCTaskTheme.accent)
         .task {
             ensureTaskFocus()
             setEntryFocus(model.storageError == nil)
@@ -114,7 +115,7 @@ struct ContentView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .frame(width: 168)
-                .tint(BCTaskTheme.accent)
+                .tint(BCTaskTheme.selectedSegment)
                 .accessibilityLabel("Active task view")
                 .accessibilityHint("Choose List or Kanban.")
 
@@ -422,7 +423,7 @@ private struct AppHeaderView: View {
             .frame(width: 164)
             .padding(4)
             .background { ControlGlass(radius: 12) }
-            .tint(BCTaskTheme.accent)
+            .tint(BCTaskTheme.selectedSegment)
             .accessibilityLabel("Task collection")
             .accessibilityHint("Switch between active tasks and the archive.")
         }
