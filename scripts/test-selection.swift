@@ -186,8 +186,9 @@ func verifyGraphiteCanvas(in screenshot: URL) throws {
     guard let bitmap = NSBitmapImageRep(data: try Data(contentsOf: screenshot)) else {
         throw Failure("Could not read \(screenshot.lastPathComponent)")
     }
-    // Sample the empty side margins that stay visible beside cards in every view.
-    let inset = bitmap.pixelsWide / 64
+    // At 16 pt, both samples clear the pinned panel's scrollbar and stay
+    // inside the empty margins of the full-size task views.
+    let inset = Int((16 * CGFloat(bitmap.pixelsWide) / bitmap.size.width).rounded())
     for x in [inset, bitmap.pixelsWide - 1 - inset] {
         for y in [bitmap.pixelsHigh / 3, 2 * bitmap.pixelsHigh / 3] {
             guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else {

@@ -380,6 +380,7 @@ private struct TaskShortcutMenu: View {
                 .frame(minHeight: 30)
         }
         .menuStyle(.borderlessButton)
+        .tint(BCTaskTheme.textSecondary)
         .fixedSize()
         .help("Task keyboard shortcuts")
         .accessibilityLabel("Task keyboard shortcuts")

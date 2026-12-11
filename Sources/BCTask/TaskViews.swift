@@ -558,9 +558,9 @@ private struct TaskStatusMenu: View {
             }
         } label: {
             Label(currentStatus.displayName, systemImage: currentStatus.symbolName)
-                .foregroundStyle(BCTaskTheme.statusColor(currentStatus))
         }
         .menuStyle(.borderlessButton)
+        .tint(BCTaskTheme.statusColor(currentStatus))
         .menuIndicator(.visible)
         .fixedSize()
         .padding(.horizontal, 8)
@@ -987,6 +987,7 @@ struct TaskActionsMenu: View {
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
+        .tint(BCTaskTheme.textSecondary)
         .fixedSize()
         .help("More task actions")
         .accessibilityLabel("More actions for \(task.title)")
